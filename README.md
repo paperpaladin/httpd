@@ -437,6 +437,13 @@ even though the verdict is httpd's.
 it had to open, so "two URLs, one connection" is a statement about the socket
 that no status code can make.
 
+An oracle that says nothing is not an oracle that agrees. Run with `curl`
+replaced by a stand-in that prints nothing and exits 0, the suite reports 200
+failures, which is what it should do, and one assertion was green inside that
+run: `head: headers identical to GET` diffed the two saved header blocks, and
+two empty files diff clean. It now requires a 200 status line in each block
+before it will compare them, and goes red under the stand-in.
+
 ## What does not work
 
 This list is longer than the feature list, on purpose.

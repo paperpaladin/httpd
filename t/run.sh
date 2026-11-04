@@ -572,7 +572,18 @@ fetch /ok.txt
 cp "$TD/h" "$TD/get-h"
 grep -vi '^Date:' "$TD/head-h" >"$TD/head-h2"
 grep -vi '^Date:' "$TD/get-h"  >"$TD/get-h2"
-if diff -u "$TD/head-h2" "$TD/get-h2" >"$TD/hdiff" 2>&1; then
+# Two empty files diff clean. With curl replaced by a stand-in that prints
+# nothing and exits 0, this assertion was green: "curl saved the same headers
+# both times" and "curl saved no headers either time" were the same result.
+# The status line has to be there before the blocks either side of it can be
+# said to agree.
+if ! grep -qi '^HTTP/1\.[01] 200' "$TD/head-h2"; then
+	bad 'head: headers identical to GET' \
+	    'the HEAD response has no 200 status line' "$(cat "$TD/head-h2")"
+elif ! grep -qi '^HTTP/1\.[01] 200' "$TD/get-h2"; then
+	bad 'head: headers identical to GET' \
+	    'the GET response has no 200 status line' "$(cat "$TD/get-h2")"
+elif diff -u "$TD/head-h2" "$TD/get-h2" >"$TD/hdiff" 2>&1; then
 	ok 'head: headers identical to GET'
 else
 	bad 'head: headers identical to GET' "$(cat "$TD/hdiff")"
