@@ -451,6 +451,20 @@ run: `head: headers identical to GET` diffed the two saved header blocks, and
 two empty files diff clean. It now requires a 200 status line in each block
 before it will compare them, and goes red under the stand-in.
 
+### What a clone gets
+
+Every fixture the suite uses it writes itself: the document root, the secret
+file outside it, the three symlinks, the 10MB pseudo-random body from a fixed
+seed, and the twelve typed files. Nothing is read from this machine, nothing
+from `$HOME`, and the only path outside the repository that is opened is
+`/proc/PID/status` for the server the suite started a moment earlier.
+Measured, not assumed: a `git clone` into an empty directory, `make`, `make
+test`, 281 passed, 0 failed, 0 skipped, the same figures as here.
+
+With `file(1)` absent from `PATH` it is 277 passed, 4 skipped, and the four
+skips are printed and counted. That is the only oracle whose absence reduces
+the run, and it is one of six.
+
 ## What does not work
 
 This list is longer than the feature list, on purpose.
