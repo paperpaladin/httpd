@@ -11,6 +11,49 @@ httpd: httpd.c
 
 test: all
 	@t/run.sh
+	@$(MAKE) --no-print-directory test-stub
+
+# The suite's own witness, and it runs as part of `make test` because a
+# target nobody runs rots in place.
+#
+# Almost every assertion in t/run.sh is curl's answer to a request. The
+# question that cannot be asked from inside the file is what it reports when
+# curl answers nothing at all, and the answer used to include one green
+# assertion: two saved header blocks, both empty, diffed clean. So the whole
+# file is run again with a stand-in curl on PATH that prints nothing and
+# exits 0, and that run has to come out red.
+#
+# The floor is there because "exits non-zero" would still be satisfied by a
+# suite that had quietly lost two hundred curl-driven assertions. The
+# measured value is printed beside it. Nothing here prints a line of the
+# shape "N passed, M failed": the collection's extractor reads the last such
+# line in a suite's output as its result.
+# Both branches of the gate have been watched to fire, which is why the
+# stand-in's body is a variable. `make test-stub STUB_FLOOR=250` takes the
+# floor branch: "only [200] assertions went red". And
+# `make test-stub STUB='exec /usr/bin/curl "$$@"'` makes the stand-in the real
+# curl, so the suite passes and the gate takes its other branch. The absolute
+# path is not optional there: the stand-in is first on PATH, so a bare `curl`
+# execs the stand-in, which execs itself, forever, in one process that no
+# --max-time can interrupt.
+STUB_FLOOR = 150
+STUB = exit 0
+
+test-stub: all
+	@d=`mktemp -d`; \
+	printf '%s\n' '#!/bin/sh' '$(STUB)' >$$d/curl; chmod +x $$d/curl; \
+	PATH="$$d:$$PATH" t/run.sh >$$d/out 2>&1; rc=$$?; \
+	n=`sed -n 's/^[0-9]* passed, \([0-9]*\) failed.*/\1/p' $$d/out`; \
+	if [ "$$rc" = 0 ]; then \
+		echo "FAIL  stub: the suite is green against a curl that says nothing"; \
+		tail -3 $$d/out | sed 's/^/      | /'; rm -rf $$d; exit 1; \
+	elif [ -z "$$n" ] || [ "$$n" -lt $(STUB_FLOOR) ]; then \
+		echo "FAIL  stub: only [$$n] assertions went red, floor is $(STUB_FLOOR)"; \
+		tail -3 $$d/out | sed 's/^/      | /'; rm -rf $$d; exit 1; \
+	else \
+		echo "ok    stub: a curl that says nothing turns $$n assertions red (floor $(STUB_FLOOR))"; \
+		rm -rf $$d; \
+	fi
 
 # Every byte of a request is untrusted input, and this program parses it with
 # pointer arithmetic over a fixed buffer. The whole suite has to pass with
@@ -39,4 +82,4 @@ clean:
 	rm -f httpd httpd-san
 	rm -rf t/tmp
 
-.PHONY: all test test-asan clean
+.PHONY: all test test-stub test-asan clean

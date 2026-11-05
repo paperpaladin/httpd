@@ -451,6 +451,14 @@ run: `head: headers identical to GET` diffed the two saved header blocks, and
 two empty files diff clean. It now requires a 200 status line in each block
 before it will compare them, and goes red under the stand-in.
 
+That run is a target rather than a measurement someone made once. `make test`
+ends with `make test-stub`, which runs the whole of `t/run.sh` again with the
+stand-in on `PATH` and requires the result to be red and at least 150
+assertions to have failed, printing the number it got beside the floor. Both
+of its branches have been watched to fire: `STUB_FLOOR=250` for the floor,
+and a stand-in that is the real curl for the other one, which makes the suite
+pass and the gate fail.
+
 ### What a clone gets
 
 Every fixture the suite uses it writes itself: the document root, the secret
@@ -615,7 +623,7 @@ still answers a normal request and one dripped at 5ms per byte.
 
 ```
 httpd.c      the server, one file
-Makefile     build, test, test-asan, clean
+Makefile     build, test, test-stub, test-asan, clean
 t/run.sh     the suite; prints "N passed, M failed, K skipped"
 t/raw.py     a deliberately incorrect HTTP client, for requests curl will not send
 t/tmp/       scratch: document root, the 10MB fixture, the secret file. Not committed.
