@@ -213,15 +213,29 @@ raw() {
 	# silently turned every raw request into a bare-CR request once.
 	printf '%b' "$_q" | python3 "$ROOT/t/raw.py" "$PORT" "$@" \
 	        >"$TD/raw" 2>"$TD/rawerr"
+	RRC=$?
 	cat "$TD/raw" >>"$TD/allbodies" 2>/dev/null
 	RST=$(sed -n '1s|^HTTP/1\.[01] \([0-9][0-9]*\).*|\1|p' "$TD/raw" \
 	      | tr -d '\r')
 }
 
 # traw NAME WANT REQUEST [raw.py args...] -- WANT may list alternatives
+#
+# raw.py's exit status is part of the result and used not to be read at all.
+# It exits 4 when the socket timed out and 3 when the server closed without
+# sending a byte, and a timeout still prints whatever had arrived, so a
+# request that got a status line and then hung was scored by its first line
+# and nothing else. That is `gitobj`'s shape: a program dying after correct
+# output read as agreement.
 traw() {
 	_n=$1; _w=$2; _q=$3; shift 3
 	raw "$_q" "$@"
+	if [ "$RRC" != 0 ]; then
+		bad "raw: $_n" \
+		    "raw.py exited $RRC (3: server sent nothing, 4: timed out)" \
+		    "$(head -c 200 "$TD/raw")" "$(cat "$TD/rawerr")"
+		return
+	fi
 	case " $_w " in
 	*" $RST "*) ok "raw: $_n" ;;
 	*) bad "raw: $_n" "want status $_w, got [$RST]" \

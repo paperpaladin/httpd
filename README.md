@@ -433,6 +433,13 @@ request line one byte per second. Assertions driven by it are printed with a
 `raw:` prefix and are a weaker kind of evidence, because the request is ours
 even though the verdict is httpd's.
 
+Its exit status is part of its answer and was not read. `raw.py` exits 4 when
+the socket timed out and 3 when the server closed without sending a byte, and
+a timeout still prints what had already arrived, so a request answered with a
+status line and then left hanging was scored by that first line alone. Made to
+exit 4 after printing a complete response, it turned 55 assertions red where
+every one of them had passed.
+
 `%{num_connects}` deserves a note: it is curl's own count of TCP connections
 it had to open, so "two URLs, one connection" is a statement about the socket
 that no status code can make.
