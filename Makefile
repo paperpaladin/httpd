@@ -9,9 +9,13 @@ all: httpd
 httpd: httpd.c
 	$(CC) $(CFLAGS) -o $@ $< $(LDFLAGS)
 
+# The stub gate runs first so that the suite's own summary is the last line
+# of `make test`. The collection's status tool prints the last line of a suite
+# run as its result, and with the gate second it printed the gate's verdict
+# instead of "281 passed, 0 failed, 0 skipped".
 test: all
-	@t/run.sh
 	@$(MAKE) --no-print-directory test-stub
+	@t/run.sh
 
 # The suite's own witness, and it runs as part of `make test` because a
 # target nobody runs rots in place.
