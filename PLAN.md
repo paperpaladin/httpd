@@ -50,6 +50,10 @@ On the wire:
   discarded so the stream stays aligned.
 - A directory serves `index.html` or 403. Never a listing.
 
+- A control character anywhere in the request target is 400, in the query
+  as well as in the path. The path is decoded byte by byte and was already
+  checked; the query was not looked at by anything.
+
 Status codes are part of the contract because the suite asserts them: 200,
 206, 304, 400, 403, 404, 405, 408, 413, 414, 416, 431, 501, 505.
 

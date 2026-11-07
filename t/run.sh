@@ -286,6 +286,19 @@ traw 'version HTTP/1.9'           505 "GET / HTTP/1.9\r\nHost: x\r\n\r\n"
 traw 'method with a bad char'     400 "GE{T} / HTTP/1.1\r\nHost: x\r\n\r\n"
 traw 'empty method'               400 " / HTTP/1.1\r\nHost: x\r\n\r\n"
 
+# A request-target is a URI (RFC 9112 3.2), and a URI has no control
+# characters in it. resolve() rejects them in the path, because it decodes
+# that byte by byte, but it stops at the first '?' -- so a control byte in the
+# query reached no check at all and "GET /ok.txt?\001" was answered 200. What
+# the next hop makes of that byte is its own business, and this is the same
+# argument as the smuggling refusals: one message, one reading.
+traw 'control byte in the query' 400 "GET /ok.txt?\001 HTTP/1.1\r\nHost: x\r\n\r\n"
+traw 'DEL in the query'          400 "GET /ok.txt?\177 HTTP/1.1\r\nHost: x\r\n\r\n"
+traw 'control byte in the path'  400 "GET /ok\001.txt HTTP/1.1\r\nHost: x\r\n\r\n"
+# ... and the query next to them, which must still be served.
+traw 'an ordinary query is ok'   200 "GET /ok.txt?x=1&y=2 HTTP/1.1\r\nHost: x\r\n\r\n"
+traw 'a fragment is ignored'     200 "GET /ok.txt#frag HTTP/1.1\r\nHost: x\r\n\r\n"
+
 # An over-long request line must be refused by the code, not by the stack.
 # 414 is the RFC 9110 code for exactly this; a header *section* that overflows
 # the buffer is 431.

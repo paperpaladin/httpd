@@ -198,6 +198,17 @@ static int parse_reqline(char *line, struct req *r)
 	if (!all_tchar(r->method)) return 400;
 	if (!*r->target || strchr(r->target, ' ')) return 400;
 	if (strlen(r->target) > MAXTARGET) return 414;
+	/* A request-target is a URI and a URI has no control characters in
+	 * it. resolve() rejects them in the path because it decodes that
+	 * byte by byte, but it stops at the first '?', so a control byte in
+	 * the query reached no check at all and the file was served. The
+	 * byte survives into whatever a next hop logs or parses, and the
+	 * argument is the one behind the smuggling refusals: a message that
+	 * two parties can read differently is refused here. */
+	for (v = r->target; *v; v++)
+		if ((unsigned char)*v < 0x20 || (unsigned char)*v == 0x7f)
+			return 400;
+	v = sp2 + 1;
 
 	/* HTTP-version is exactly "HTTP/" DIGIT "." DIGIT. */
 	if (strncmp(v, "HTTP/", 5) != 0) return 400;
