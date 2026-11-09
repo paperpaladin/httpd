@@ -757,10 +757,21 @@ static void serve(struct conn *c, struct req *r, const char *path)
 {
 	char date[64], lmod[64], etag[96], idx[PATH_MAX];
 	const char *served = path;
+	const char *tpath = r->target;
 	struct stat st;
+	size_t tlen;
 	off_t first, last;
 	time_t now;
 	int fd, partial = 0, notmod;
+
+	/* The path part of the target, the way resolve() reads it: an
+	 * absolute-form target keeps only what follows the authority, and
+	 * everything from the first '?' or '#' is not path. */
+	if (strncasecmp(tpath, "http://", 7) == 0) {
+		const char *slash = strchr(tpath + 7, '/');
+		tpath = slash ? slash : "/";
+	}
+	tlen = strcspn(tpath, "?#");
 
 	/* O_NOFOLLOW is a second, independent refusal for the final
 	 * component: even if realpath(3) were wrong, a symlink here is
@@ -794,7 +805,33 @@ static void serve(struct conn *c, struct req *r, const char *path)
 	 * open(2) with O_RDONLY succeeds on a directory on Linux, so this has
 	 * to be decided from fstat and not from an EISDIR that never comes. */
 	if (S_ISDIR(st.st_mode)) {
-		int jn = snprintf(idx, sizeof idx, "%s/index.html", path);
+		int jn;
+
+		/* A directory whose target has no trailing slash is a
+		 * different base for every relative link in the document it
+		 * serves: <a href="deep.txt"> under /sub resolves to /deep.txt
+		 * and under /sub/ to /sub/deep.txt. Serving the same bytes for
+		 * both, which is what this did, makes one of the two pages
+		 * quietly wrong. 301 to the slashed form instead.
+		 *
+		 * The Location is a relative reference, which RFC 9110 10.2.2
+		 * allows, built from the target as it arrived: the slash goes
+		 * in before the query so that /sub?a=1 lands on /sub/?a=1.
+		 * Nothing is re-encoded, because the bytes that arrived are
+		 * the ones that resolved, and parse_reqline has already
+		 * refused a control character anywhere in them.
+		 */
+		if (tpath[tlen - 1] != '/') {
+			char loc[MAXTARGET + 32];
+
+			close(fd);
+			snprintf(loc, sizeof loc, "Location: %.*s/%s\r\n",
+			         (int)tlen, tpath, tpath + tlen);
+			reply(c, 301, "Moved Permanently", loc, !c->keep);
+			return;
+		}
+
+		jn = snprintf(idx, sizeof idx, "%s/index.html", path);
 
 		close(fd);
 		fd = (jn > 0 && (size_t)jn < sizeof idx)

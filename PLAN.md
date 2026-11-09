@@ -308,10 +308,24 @@ existed at that point.
             curl silently did not send has already produced a vacuous green
             assertion in this suite once.
             Eleven mutants, no survivors.
-- [ ] A 301 from `/sub` to `/sub/`.
+- [x] A 301 from `/sub` to `/sub/`.
       why: the README documents serving both as the same `index.html` and
       admits relative links in that document resolve differently. curl's
       `-L` plus `%{redirect_url}` is the oracle, and it is five lines.
+      done: 8 assertions, 286 -> 294. The oracle is `%{redirect_url}`, which
+            is curl resolving our relative `Location` against the URL it
+            asked for, so the comparison is against curl's resolver rather
+            than a grep of our own header. Three of the eight are the cases
+            that must NOT redirect, because redirecting a slashed directory
+            is a loop and that is the natural wrong version: `/sub/`, `/` and
+            a plain file. The redirect is answered on the connection it
+            arrived on and `%{num_connects}` is 1 through the `-L`.
+            The slash goes in before the query, so `/sub?a=1` lands on
+            `/sub/?a=1`; the mutant that drops the query fails one assertion
+            and nothing else. Four mutants, no survivors: no redirect at all
+            (3), a `Location` without the trailing slash, which is a loop (4),
+            redirecting a slashed directory as well (17), and the query
+            dropped (1).
 - [ ] `multipart/byteranges` for multi-range requests.
       why: the only RFC feature currently refused with a status code that the
       RFC does not sanction for that case. `curl --range 0-1,5-6` parses the

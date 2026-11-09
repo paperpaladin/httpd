@@ -407,6 +407,29 @@ corrupts a file on disk, and it is the one that answers rather than
 refuses.
 
 
+## A directory without the trailing slash
+
+`GET /sub` and `GET /sub/` used to serve the same bytes. That is wrong about
+the one thing a trailing slash decides: `<a href="deep.txt">` inside that
+document resolves to `/deep.txt` under the first and `/sub/deep.txt` under the
+second, so one of the two pages has broken links and nothing says which. It is
+a 301 to the slashed form now, answered before `index.html` is looked for, so
+a directory with no index redirects first and is 403 afterwards.
+
+The `Location` is a relative reference, which RFC 9110 10.2.2 allows, and the
+slash goes in before the query: `/sub?a=1` redirects to `/sub/?a=1`. The
+oracle is `%{redirect_url}`, which is curl resolving that relative reference
+against the URL it asked for, so the assertion compares curl's answer and not
+a grep of our own header. Three of the eight assertions are cases that must
+not redirect, since redirecting a slashed directory is a loop.
+
+| Mutation | Verdict |
+| --- | --- |
+| no redirect at all, the behaviour before this | **caught**: 3 |
+| `Location` without the trailing slash, a loop | **caught**: 4 |
+| redirect a slashed directory too | **caught**: 17 |
+| drop the query from the `Location` | **caught**: 1 |
+
 ## The oracle
 
 `curl` is the authority. Every assertion drives a real `curl` against a real
@@ -467,9 +490,9 @@ seed, and the twelve typed files. Nothing is read from this machine, nothing
 from `$HOME`, and the only path outside the repository that is opened is
 `/proc/PID/status` for the server the suite started a moment earlier.
 Measured, not assumed: a `git clone` into an empty directory, `make`, `make
-test`, 286 passed, 0 failed, 0 skipped, the same figures as here.
+test`, 294 passed, 0 failed, 0 skipped, the same figures as here.
 
-With `file(1)` absent from `PATH` it is 282 passed, 4 skipped, and the four
+With `file(1)` absent from `PATH` it is 290 passed, 4 skipped, and the four
 skips are printed and counted. That is the only oracle whose absence reduces
 the run, and it is one of six.
 
@@ -480,10 +503,9 @@ This list is longer than the feature list, on purpose.
 Not implemented at all
 
 - TLS. No `https`. Put it behind something that does TLS, or do not.
-- CGI, PHP, FastCGI, proxying, rewriting, redirects. Files only. There is
-  not even a 301 from `/sub` to `/sub/`: both serve the same `index.html`,
-  which is wrong in the strict sense that relative links in that document
-  resolve differently, and is not fixed.
+- CGI, PHP, FastCGI, proxying, rewriting. Files only. The one redirect is
+  the 301 from `/sub` to `/sub/`, which is about the base a relative link
+  resolves against and not a rewriting feature.
 - Virtual hosting. `Host` is required on HTTP/1.1 and then ignored
   completely. Two names pointing here serve the same tree.
 - Directory listings. A directory with no `index.html` is 403. A generated

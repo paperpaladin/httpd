@@ -381,7 +381,7 @@ tbody 'serve: / is index.html'       '<h1>root index</h1>' /
 tbody 'serve: /index.html'           '<h1>root index</h1>' /index.html
 tbody 'serve: /ok.txt'               'plain text ok'       /ok.txt
 tbody 'serve: /sub/ is sub index'    '<h1>sub index</h1>'  /sub/
-tbody 'serve: /sub (no slash)'       '<h1>sub index</h1>'  /sub
+tbody 'serve: /sub (no slash) -L'    '<h1>sub index</h1>'  /sub -L
 tbody 'serve: /sub/deep.txt'         'deep'                /sub/deep.txt
 tbody 'serve: "." segments skipped'  'plain text ok'       /./ok.txt --path-as-is
 tbody 'serve: empty segments'        'deep'                /sub//deep.txt --path-as-is
@@ -393,6 +393,35 @@ tstatus 'serve: missing file is 404' 404 /nope.txt
 tstatus 'serve: missing dir is 404'  404 /nope/nope.txt
 tstatus 'serve: dir with no index'   403 /nodir/
 tstatus 'serve: a fifo is not a doc' 403 /fifo
+
+# A directory without the trailing slash is 301, not the same bytes under a
+# different base. curl resolves the relative Location against the URL it
+# asked for and reports the result in %{redirect_url}, so the oracle for
+# "where does this redirect point" is curl's own resolver and not a grep of
+# our header.
+#
+# tredir NAME PATH WANT-URL
+tredir() {
+	_g=$(curl --http1.1 -sS --max-time "$MT" -o /dev/null \
+	          -w '%{http_code} %{redirect_url}' "$U$2" 2>&1)
+	if [ "$_g" = "301 $3" ]; then ok "redirect: $1"
+	else bad "redirect: $1" "want [301 $3], got [$_g]"; fi
+}
+
+tredir '/sub'                  /sub           "$U/sub/"
+tredir '/nodir, index or not'  /nodir         "$U/nodir/"
+tredir 'the query moves too'   '/sub?a=1&b=2' "$U/sub/?a=1&b=2"
+# ... and the slashed forms are not redirected, or it is a loop.
+tstatus 'redirect: /sub/ is 200'     200 /sub/
+tstatus 'redirect: / is not 301'     200 /
+tstatus 'redirect: a file is not 301' 200 /ok.txt
+# The redirect is answered on the connection it arrived on. --location plus
+# num_connects is curl's own count: one connection for both requests.
+_g=$(curl --http1.1 -sS --max-time "$MT" -o /dev/null -L \
+     -w '%{num_connects}' "$U/sub" 2>&1)
+if [ "$_g" = 1 ]; then ok 'redirect: followed on the same connection'
+else bad 'redirect: followed on the same connection' "num_connects is [$_g]"; fi
+terr 'redirect: /nodir/ is still 403' 403 'Forbidden' /nodir/
 
 # ---------------------------------------------------------------------------
 # 5. the path resolver: what it refuses
