@@ -538,7 +538,37 @@ if grep -q "^Content-Length: $BIGSZ" "$TD/h"; then
 else
 	bad 'big: Content-Length is the file size' "$(cat "$TD/h")"
 fi
+# The pump's cost, from the kernel's own counters rather than from a stopwatch.
+# cmp(1) above catches a refill that reads the wrong bytes; it cannot see one
+# that reads the right bytes twice, which is a server that works and is half
+# the speed. /proc/PID/io counts bytes and read(2) calls for the live process,
+# so serving a 10MB file once has to move about 10MB through about 160 reads
+# of the 64KB buffer, and not 20MB through 320.
+_io="/proc/$SRV/io"
+if [ -r "$_io" ]; then
+	_r0=$(sed -n 's/^rchar: *//p' "$_io")
+	_s0=$(sed -n 's/^syscr: *//p' "$_io")
+	dl "$U/big.bin"
+	_r1=$(sed -n 's/^rchar: *//p' "$_io")
+	_s1=$(sed -n 's/^syscr: *//p' "$_io")
+	_dr=$((_r1 - _r0)); _ds=$((_s1 - _s0))
+	printf 'big: 10MB cost %s bytes read in %s read calls (want %s in ~160)\n' \
+	       "$_dr" "$_ds" "$BIGSZ"
+	if [ "$_dr" -lt "$BIGSZ" ]; then
+		bad 'big: read once, not twice' \
+		    "$_dr bytes read for a $BIGSZ file: it cannot have been served"
+	elif [ "$_dr" -ge $((BIGSZ + BIGSZ / 2)) ]; then
+		bad 'big: read once, not twice' \
+		    "$_dr bytes read to serve $BIGSZ, so the file was read more than once"
+	else
+		ok 'big: read once, not twice'
+	fi
+else
+	skipt 'big: read once, not twice' 'no /proc/PID/io'
+fi
+
 # ... and the bytes curl received are exactly Content-Length of them.
+dl "$U/big.bin"
 _n=$(wc -c <"$TD/dl")
 if [ "$_n" = "$BIGSZ" ]; then ok 'big: body length matches'
 else bad 'big: body length matches' "want $BIGSZ bytes, got $_n"; fi

@@ -448,6 +448,7 @@ the section above says plainly, so it is not among them:
 | `file(1)` | Content-Type for 4 fixtures | reads the file's **content**; httpd reads its **name** |
 | `date(1)` | the `Last-Modified` value | formats the same mtime through different code |
 | `/proc/PID/status` | SIGPIPE is ignored | the kernel's own view of the live process |
+| `/proc/PID/io` | the 10MB file is read once, not twice | the kernel counts the reads, so a server that works and is half the speed is visible |
 | `t/raw.py` | malformed requests | **ours**, and therefore the weakest, see below |
 
 `t/raw.py` exists because curl is a correct client: it will not put a space
@@ -490,9 +491,9 @@ seed, and the twelve typed files. Nothing is read from this machine, nothing
 from `$HOME`, and the only path outside the repository that is opened is
 `/proc/PID/status` for the server the suite started a moment earlier.
 Measured, not assumed: a `git clone` into an empty directory, `make`, `make
-test`, 294 passed, 0 failed, 0 skipped, the same figures as here.
+test`, 295 passed, 0 failed, 0 skipped, the same figures as here.
 
-With `file(1)` absent from `PATH` it is 290 passed, 4 skipped, and the four
+With `file(1)` absent from `PATH` it is 291 passed, 4 skipped, and the four
 skips are printed and counted. That is the only oracle whose absence reduces
 the run, and it is one of six.
 

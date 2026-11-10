@@ -374,12 +374,23 @@ existed at that point.
       and asserted only against this server's own status code. Putting a
       second hop behind it turns "we refuse this" into "the pair cannot be
       desynchronised".
-- [ ] `strace -c` or `/proc/PID/io` in the suite, asserting that serving a
+- [x] `strace -c` or `/proc/PID/io` in the suite, asserting that serving a
       10MB file does not read it twice.
       why: the pump's efficiency is currently unmeasured, and the obvious
       regression, re-reading from offset zero on every refill, was caught
       by `cmp` only because the bytes came out wrong. A version that is merely
       slow would pass.
+      done: 1 assertion, 294 -> 295, from `/proc/PID/io` rather than from
+            `strace`, because the counters are already there and need no
+            second process attached to the one under test. Serving the 10MB
+            fixture moves 10,485,846 bytes through 162 `read` calls, which is
+            the file plus the request and 160 trips through the 64KB buffer;
+            the assertion wants at least the file size and less than one and
+            a half times it, and prints what it measured. Watched red with a
+            `pread` duplicated in `refill()`: 20,971,606 bytes in 322 calls,
+            with every other assertion still green, which is the shape the
+            item was written for. A server that is merely twice as slow
+            passes everything else.
 - [ ] Run the suite with `-t 0` and with `MAXCONN` lowered to 4, to reach the
       backlog and reaping paths the machine never makes happen.
       why: the `nconn == MAXCONN` branch that stops polling the listener has
