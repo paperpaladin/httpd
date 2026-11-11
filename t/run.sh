@@ -623,6 +623,55 @@ else
 fi
 
 # ---------------------------------------------------------------------------
+# 7b. a second client
+#
+# Every positive assertion in this suite is curl's reading of the response,
+# and curl is lenient about several things. Python's http.client is a second
+# implementation of the same RFC, sharing no code with curl, and it parses
+# the status line and the field section itself. The two have to report the
+# same status and the same value for the field being asked about.
+#
+# This is a slice of the differential, not the whole of it: one field per
+# request, GET only, no conditionals and no ranges. PLAN.md says what is
+# left.
+# ---------------------------------------------------------------------------
+# tcli NAME PATH FIELD [METHOD]
+#
+# The empty-field guard is not ceremony. The first version of the 405 case
+# asked for Allow on a GET of /, which is a 200 with no Allow in it, so both
+# clients reported nothing and the assertion compared two absences and
+# passed. A field neither client found says nothing about either of them.
+tcli() {
+	_m=${4:-GET}
+	fetch "$2" -X "$_m"
+	_c=$(sed -n "s/^$3: *//p" "$TD/h" | tr -d '\r')
+	_p=$(python3 - "$PORT" "$2" "$3" "$_m" <<'PYCLI'
+import http.client, sys
+conn = http.client.HTTPConnection("127.0.0.1", int(sys.argv[1]), timeout=10)
+conn.request(sys.argv[4], sys.argv[2])
+r = conn.getresponse()
+r.read()
+print("%d|%s" % (r.status, r.getheader(sys.argv[3]) or ""))
+conn.close()
+PYCLI
+	)
+	if [ -z "$_c" ]; then
+		bad "client: $1" "curl found no $3 to compare"
+	elif [ "$ST|$_c" = "$_p" ]; then ok "client: $1"
+	else bad "client: $1" "curl says [$ST|$_c], http.client says [$_p]"; fi
+}
+
+tcli 'text/plain'        /ok.txt      Content-Type
+tcli 'image/png'         /a.png       Content-Type
+tcli 'the index length'  /            Content-Length
+tcli 'Last-Modified'     /ok.txt      Last-Modified
+tcli 'the ETag'          /ok.txt      ETag
+tcli 'Accept-Ranges'     /big.bin     Accept-Ranges
+tcli 'a 404 refusal'     /nope.txt    Content-Length
+tcli 'a 403 refusal'     /.hidden     Content-Type
+tcli 'a 405 Allow'       /            Allow         POST
+
+# ---------------------------------------------------------------------------
 # 8. HEAD
 #
 # RFC 9110 9.3.2: identical to the GET response, minus the body. The

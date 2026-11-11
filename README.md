@@ -437,8 +437,8 @@ server on a real socket, and the thing asserted is the status code curl
 reports, the header block curl saved, or the bytes curl wrote to a file.
 Nothing in the suite inspects httpd's memory or trusts it about anything.
 
-Four other outside authorities are used where curl cannot answer. The table
-below lists five rows, and the first is curl itself, `raw.py` is ours, which
+Six other outside authorities are used where curl cannot answer. The table
+below lists eight rows, and the first is curl itself, `raw.py` is ours, which
 the section above says plainly, so it is not among them:
 
 | Oracle | What it decides | Why it is independent |
@@ -449,6 +449,7 @@ the section above says plainly, so it is not among them:
 | `date(1)` | the `Last-Modified` value | formats the same mtime through different code |
 | `/proc/PID/status` | SIGPIPE is ignored | the kernel's own view of the live process |
 | `/proc/PID/io` | the 10MB file is read once, not twice | the kernel counts the reads, so a server that works and is half the speed is visible |
+| python3 `http.client` | status and one field per request, 9 of them | a second client, parsing the status line and the field section itself, sharing no code with curl |
 | `t/raw.py` | malformed requests | **ours**, and therefore the weakest, see below |
 
 `t/raw.py` exists because curl is a correct client: it will not put a space
@@ -491,9 +492,9 @@ seed, and the twelve typed files. Nothing is read from this machine, nothing
 from `$HOME`, and the only path outside the repository that is opened is
 `/proc/PID/status` for the server the suite started a moment earlier.
 Measured, not assumed: a `git clone` into an empty directory, `make`, `make
-test`, 295 passed, 0 failed, 0 skipped, the same figures as here.
+test`, 304 passed, 0 failed, 0 skipped, the same figures as here.
 
-With `file(1)` absent from `PATH` it is 291 passed, 4 skipped, and the four
+With `file(1)` absent from `PATH` it is 300 passed, 4 skipped, and the four
 skips are printed and counted. That is the only oracle whose absence reduces
 the run, and it is one of six.
 

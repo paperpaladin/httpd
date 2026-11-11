@@ -368,6 +368,18 @@ existed at that point.
       why: every positive assertion here is curl's reading of the response. A
       header curl is lenient about, and curl is lenient about several, is
       a header this suite cannot see is wrong.
+      landed: a slice, 9 assertions, 295 -> 304. python's `http.client`
+            fetches the same URL curl just fetched and both report the status
+            and one field: `Content-Type` for a 200 and for a 403,
+            `Content-Length` for the index and for a 404, `Last-Modified`,
+            `ETag`, `Accept-Ranges`, and `Allow` on a 405.
+      remains: the other fixtures, HEAD, ranges, conditionals, and the
+            refusals that need a malformed request. The first version of the
+            405 case asked for `Allow` on a GET of `/`, where there is none,
+            so both clients reported nothing and the comparison passed on two
+            absences; the helper now refuses to compare a field curl did not
+            find, and the rest of the differential should be written with that
+            in mind.
 - [ ] A real intermediary in front of it for the smuggling cases: two
       instances with one proxying to the other.
       why: the smuggling refusals are justified by what a *next hop* would do
