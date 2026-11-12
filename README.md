@@ -110,13 +110,22 @@ ever written.
 
 ### Request smuggling
 
-Two refusals, both from RFC 9112:
+Three refusals, all from RFC 9112:
 
 - Content-Length together with Transfer-Encoding is 400, in both field
   orders. Section 6.1 permits resolving it in favour of Transfer-Encoding and
   6.3 says such a message "ought to be handled as an error". It is an error
   here, because one hop frames the message by one field and the next hop by
   the other.
+- A second `Transfer-Encoding` field is 400. RFC 9110 5.3 lets any recipient
+  merge same-named fields into one comma list without changing what the
+  message means, so `Transfer-Encoding: chunked` twice is the single field
+  `Transfer-Encoding: chunked, chunked`, which is the chunked coding applied
+  twice and which 6.1 forbids a sender to produce. This server answers that
+  single field 501 and used to answer the two-field spelling 200, reading one
+  layer of chunked and draining the body, so the same bytes were framed one
+  way here and another way one hop earlier. Found by hand after the suite was
+  green, with no assertion in the file for a repeated field.
 - Whitespace before the colon in a header line is 400, as section 5.1
   requires. `Host : evil` is not a field named `Host ` and is not normalised
   into `Host`: it is a malformed line. An intermediary that trims the space
@@ -127,6 +136,12 @@ Also refused as framing errors: two conflicting `Content-Length` fields,
 overflow `strtoll`, obs-fold continuation lines, a bare CR or LF surviving
 inside a field value, a NUL anywhere in the header section, and a missing or
 duplicated `Host` on HTTP/1.1.
+
+The two spellings of chunked-applied-twice get two different codes: 400 for
+the repeated field, 501 for the comma list in one field, which reaches the
+`else return 501` for a coding whose name is not `chunked`. Both are
+refusals and neither frames anything, but a reader expecting one code for one
+condition should know it is two.
 
 And the other half of smuggling: the request body is read and discarded
 even for GET, because a body that is not read is not gone. It stays in the
@@ -492,9 +507,9 @@ seed, and the twelve typed files. Nothing is read from this machine, nothing
 from `$HOME`, and the only path outside the repository that is opened is
 `/proc/PID/status` for the server the suite started a moment earlier.
 Measured, not assumed: a `git clone` into an empty directory, `make`, `make
-test`, 304 passed, 0 failed, 0 skipped, the same figures as here.
+test`, 307 passed, 0 failed, 0 skipped, the same figures as here.
 
-With `file(1)` absent from `PATH` it is 300 passed, 4 skipped, and the four
+With `file(1)` absent from `PATH` it is 303 passed, 4 skipped, and the four
 skips are printed and counted. That is the only oracle whose absence reduces
 the run, and it is one of six.
 

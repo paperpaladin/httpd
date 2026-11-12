@@ -345,6 +345,21 @@ traw 'CL + TE: chunked'         400 \
 	"GET / HTTP/1.1\r\nHost: x\r\nContent-Length: 0\r\nTransfer-Encoding: chunked\r\n\r\n"
 traw 'TE: chunked + CL (order)' 400 \
 	"GET / HTTP/1.1\r\nHost: x\r\nTransfer-Encoding: chunked\r\nContent-Length: 0\r\n\r\n"
+# Two Transfer-Encoding fields are the same message as one field reading
+# "chunked, chunked", because RFC 9110 5.3 lets any hop merge them, and this
+# server answers that single field 501. It used to answer the two-field
+# spelling 200 and read one layer of chunked, so the same bytes were framed
+# one way here and another way after a merge. Both spellings are refused
+# now, and the third line is the control: one field, mixed case, still
+# serves, so the refusal is about the repetition and not about a stricter
+# match on the value.
+traw 'two Transfer-Encoding fields' 400 \
+	"GET / HTTP/1.1\r\nHost: x\r\nTransfer-Encoding: chunked\r\nTransfer-Encoding: chunked\r\n\r\n0\r\n\r\n"
+traw 'TE: chunked twice in one field' 501 \
+	"GET / HTTP/1.1\r\nHost: x\r\nTransfer-Encoding: chunked, chunked\r\n\r\n0\r\n\r\n"
+traw 'TE: CHUNKED is still chunked' 200 \
+	"GET /ok.txt HTTP/1.1\r\nHost: x\r\nTransfer-Encoding: CHUNKED\r\n\r\n5\r\nhello\r\n0\r\n\r\n"
+
 traw 'two conflicting CL'       400 \
 	"GET / HTTP/1.1\r\nHost: x\r\nContent-Length: 0\r\nContent-Length: 1\r\n\r\n"
 traw 'CL as a comma list'       400 \

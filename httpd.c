@@ -66,7 +66,7 @@ struct req {
 	const char *ifr;      /* If-Range, unparsed */
 	const char *range;    /* Range, unparsed */
 	int   te_chunked;     /* Transfer-Encoding: chunked */
-	int   te_seen;
+	int   te_seen;        /* how many Transfer-Encoding fields arrived */
 	int   nhost;
 	int   want_close;     /* Connection: close */
 	int   want_keep;      /* Connection: keep-alive */
@@ -307,7 +307,7 @@ static int parse_headers(char *p, struct req *r)
 			if (r->clen >= 0 && r->clen != n) return 400;
 			r->clen = n;
 		} else if (name_is(line, "transfer-encoding")) {
-			r->te_seen = 1;
+			r->te_seen++;
 			if (name_is(v, "chunked")) r->te_chunked = 1;
 			else return 501;
 		} else if (name_is(line, "host")) {
@@ -331,6 +331,17 @@ static int parse_headers(char *p, struct req *r)
 	 * message "ought to be handled as an error", because one hop will
 	 * frame it by one field and the next hop by the other. Refuse. */
 	if (r->te_seen && r->clen >= 0) return 400;
+
+	/* Two Transfer-Encoding fields. RFC 9110 5.3 lets any recipient
+	 * combine same-named fields into one comma list without changing
+	 * the meaning, so two "chunked" lines are the single line
+	 * "chunked, chunked", which is the chunked coding applied twice and
+	 * which RFC 9112 6.1 forbids a sender to produce. This program
+	 * refuses that single line already. Reading the two-line spelling
+	 * as one layer of chunked framed the message differently from the
+	 * way the same message read after one hop had merged the fields,
+	 * which is the disagreement the framing invariant is about. */
+	if (r->te_seen > 1) return 400;
 
 	/* HTTP/1.1 requires exactly one Host. Two Host fields is a routing
 	 * ambiguity in front of any virtual host, here or downstream. */

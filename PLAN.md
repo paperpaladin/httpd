@@ -74,7 +74,9 @@ Two halves, and both are checked by something outside this program.
    a refusing status code AND that the secret string is absent from the body,
    and every body the suite collects is grepped once at the end.
 2. Framing. `Content-Length` with `Transfer-Encoding` is 400 in both
-   orders; whitespace before a colon is 400; conflicting `Content-Length` is
+   orders; a second `Transfer-Encoding` field is 400, because a hop that
+   merges the two lines reads the chunked coding applied twice; whitespace
+   before a colon is 400; conflicting `Content-Length` is
    400, and the request body is drained even for GET, because a body left in
    the socket becomes the next request. The assertion that ties the two
    together sends one request whose body reads like a second request and
