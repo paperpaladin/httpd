@@ -62,6 +62,20 @@ is grepped once at the end (`deny: secret never served`). A check against only
 the last response is an assertion about one request that happened to be
 refused.
 
+That grep only means something if the attacks' own answers are in the file.
+Its guard used to be that the file is not empty, which is true with curl
+replaced by a stand-in that prints nothing, because the raw.py requests go on
+filling it: the assertion then searched fifty 400 pages for a secret no
+request had asked for, and passed. Each of the 26 containment attacks now has
+to have grown the file by its own response, counted as it goes and compared
+at the end. Two things kept it honest: deleting the line that appends a body
+turns it red, and so does the stand-in run.
+
+Also in that commit: `fetch` truncates the files it tells curl to write to.
+curl leaves `-o` and `-D` untouched when it writes nothing, so a failed
+request left the previous response in both files and the next assertion read
+that as its own answer.
+
 ### What is refused, and the assertion that proves it
 
 | Attack | Answer | Assertion in `t/run.sh` |
@@ -485,7 +499,7 @@ it had to open, so "two URLs, one connection" is a statement about the socket
 that no status code can make.
 
 An oracle that says nothing is not an oracle that agrees. Run with `curl`
-replaced by a stand-in that prints nothing and exits 0, the suite reports 200
+replaced by a stand-in that prints nothing and exits 0, the suite reports 219
 failures, which is what it should do, and one assertion was green inside that
 run: `head: headers identical to GET` diffed the two saved header blocks, and
 two empty files diff clean. It now requires a 200 status line in each block

@@ -127,6 +127,12 @@ echo
 # ---------------------------------------------------------------------------
 fetch() {
 	_p=$1; shift
+	# curl does not truncate -o or -D when it writes nothing, so without
+	# these two lines a curl that fails leaves the PREVIOUS response in
+	# both files and the next assertion reads it as this request's
+	# answer. That is also what let the corpus below grow under a curl
+	# that says nothing at all.
+	: >"$TD/b"; : >"$TD/h"
 	ST=$(curl --http1.1 -sS --max-time "$MT" \
 	          -o "$TD/b" -D "$TD/h" -w '%{http_code}' \
 	          "$@" "$U$_p" 2>"$TD/curlerr") || ST="curl-exit-$?"
@@ -447,9 +453,17 @@ terr 'redirect: /nodir/ is still 403' 403 'Forbidden' /nodir/
 # that reach httpd are the bytes written here.
 # ---------------------------------------------------------------------------
 # tdeny NAME WANT PATH [curl args...]
+# DENY_N attacks were made; DENY_IN of them left their own response body in
+# the corpus the final grep reads. The two have to be equal or that grep is
+# searching bytes some other request left behind.
+DENY_N=0
+DENY_IN=0
 tdeny() {
 	_n=$1; _w=$2; shift 2
+	_was=$(wc -c <"$TD/allbodies")
 	fetch "$@"
+	DENY_N=$((DENY_N + 1))
+	[ "$(wc -c <"$TD/allbodies")" -gt "$_was" ] && DENY_IN=$((DENY_IN + 1))
 	case " $_w " in
 	*" $ST "*) ;;
 	*) bad "deny: $_n" "want status $_w, got $ST"; return ;;
@@ -524,8 +538,13 @@ traw 'literal NUL in a field' 400 \
 
 # And the belt-and-braces check: not one byte of the secret file has appeared
 # in any response body this suite has collected.
-if [ ! -s "$TD/allbodies" ]; then
-	bad 'deny: secret never served' 'no response bodies were collected'
+# A grep that finds nothing proves nothing unless the thing being greped is
+# the attacks' own answers. This file is non-empty even with curl replaced by
+# a stand-in that prints nothing, because t/raw.py keeps filling it, so "not
+# empty" was never the right requirement.
+if [ "$DENY_N" -lt 20 ] || [ "$DENY_IN" != "$DENY_N" ]; then
+	bad 'deny: secret never served' \
+	    "$DENY_IN of $DENY_N containment attacks left a response in the corpus"
 elif grep -q "$SECRET" "$TD/allbodies"; then
 	bad 'deny: secret never served' \
 	    'the SECRET appeared in a response body collected by this suite'
