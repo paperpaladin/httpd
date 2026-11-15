@@ -1866,5 +1866,26 @@ terr 'refusal in full: 413' 413 'Content Too Large'    /ok.txt -X GET \
 if kill -0 "$SRV" 2>/dev/null; then ok 'server: still running'
 else bad 'server: still running' "it died; stderr: $(cat "$TD/log")"; fi
 
+# ---------------------------------------------------------------------------
+# the suite's own arithmetic
+#
+# An assertion that is never reached is not reported as missing, it just does
+# not appear, and the total is the only place that shows it. A skip keeps the
+# total: without file(1) the four ctype rows are four skips, and a curl with
+# no --etag-save turns two assertions into two skips, so both of those runs
+# still add up. Deleting one of those skip lines does not, and before this
+# nothing read the number.
+#
+# This is a floor and not an equality, so the loris section failing to start
+# its second server -- 1 assertion where there are otherwise 9 -- is reported
+# once by the assertion that noticed, not twice.
+TOTAL=307
+_tot=$((pass + fail + skip))
+printf '\nsuite: %d assertions ran, this file holds %d\n' "$_tot" "$TOTAL"
+if [ "$_tot" -lt "$TOTAL" ]; then
+	bad 'suite: every assertion was reached' \
+	    "$_tot ran, $TOTAL expected: something was never reached"
+fi
+
 printf '\n%d passed, %d failed, %d skipped\n' "$pass" "$fail" "$skip"
 [ "$fail" -eq 0 ]

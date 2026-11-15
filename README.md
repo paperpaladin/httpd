@@ -527,6 +527,13 @@ With `file(1)` absent from `PATH` it is 303 passed, 4 skipped, and the four
 skips are printed and counted. That is the only oracle whose absence reduces
 the run, and it is one of six.
 
+The arithmetic is now asserted rather than left for a reader to check. The
+suite prints how many assertions it reached and fails if that is fewer than
+the 307 the file holds, because a skip keeps the total and a deleted
+assertion does not. Watched both ways: with `file(1)` hidden the run is 303
+passed and 4 skipped and the total is still 307, and with the four `skipt`
+lines deleted as well it is 303 and red.
+
 ## What does not work
 
 This list is longer than the feature list, on purpose.
