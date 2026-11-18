@@ -34,13 +34,23 @@ test: all
 # line in a suite's output as its result.
 # Both branches of the gate have been watched to fire, which is why the
 # stand-in's body is a variable. `make test-stub STUB_FLOOR=250` takes the
-# floor branch: "only [200] assertions went red". And
+# floor branch: "only [219] assertions went red". And
 # `make test-stub STUB='exec /usr/bin/curl "$$@"'` makes the stand-in the real
 # curl, so the suite passes and the gate takes its other branch. The absolute
 # path is not optional there: the stand-in is first on PATH, so a bare `curl`
 # execs the stand-in, which execs itself, forever, in one process that no
 # --max-time can interrupt.
+#
+# The other half of the same run is the number nobody had read: what SURVIVES
+# a curl that says nothing. 86 assertions do, and they are the ones whose
+# oracle is not curl -- 64 raw.py requests, the loris and pipeline sockets,
+# /proc/PID/status, kill -0 -- so the run is also the measurement of how many
+# of this suite's assertions are curl comparisons. 219 of 307 are. The
+# ceiling is exact because the interesting direction is growth: an assertion
+# added tomorrow that passes without curl is either a new raw.py case, which
+# wants the number moved deliberately, or it is vacuous.
 STUB_FLOOR = 150
+STUB_CEIL  = 86
 STUB = exit 0
 
 test-stub: all
@@ -48,14 +58,18 @@ test-stub: all
 	printf '%s\n' '#!/bin/sh' '$(STUB)' >$$d/curl; chmod +x $$d/curl; \
 	PATH="$$d:$$PATH" t/run.sh >$$d/out 2>&1; rc=$$?; \
 	n=`sed -n 's/^[0-9]* passed, \([0-9]*\) failed.*/\1/p' $$d/out`; \
+	g=`sed -n 's/^\([0-9]*\) passed, .*/\1/p' $$d/out`; \
 	if [ "$$rc" = 0 ]; then \
 		echo "FAIL  stub: the suite is green against a curl that says nothing"; \
 		tail -3 $$d/out | sed 's/^/      | /'; rm -rf $$d; exit 1; \
 	elif [ -z "$$n" ] || [ "$$n" -lt $(STUB_FLOOR) ]; then \
 		echo "FAIL  stub: only [$$n] assertions went red, floor is $(STUB_FLOOR)"; \
 		tail -3 $$d/out | sed 's/^/      | /'; rm -rf $$d; exit 1; \
+	elif [ -z "$$g" ] || [ "$$g" -gt $(STUB_CEIL) ]; then \
+		echo "FAIL  stub: [$$g] assertions survive a curl that says nothing, ceiling is $(STUB_CEIL)"; \
+		grep '^ok ' $$d/out | sed 's/^/      | /'; rm -rf $$d; exit 1; \
 	else \
-		echo "ok    stub: a curl that says nothing turns $$n assertions red (floor $(STUB_FLOOR))"; \
+		echo "ok    stub: $$n of this suite's assertions are curl comparisons; $$g need no curl (ceiling $(STUB_CEIL))"; \
 		rm -rf $$d; \
 	fi
 

@@ -513,6 +513,33 @@ of its branches have been watched to fire: `STUB_FLOOR=250` for the floor,
 and a stand-in that is the real curl for the other one, which makes the suite
 pass and the gate fail.
 
+### How many of the 307 are curl comparisons
+
+219. The stand-in run is the measurement: an assertion that goes red when
+curl says nothing had curl for an oracle, and one that stays green did not.
+86 stay green, and that number is now a ceiling in the Makefile rather than a
+figure nobody read:
+
+| What survives a curl that says nothing | How many |
+| --- | --- |
+| `raw:` assertions, where `t/raw.py` writes the bytes and reads the reply | 64 |
+| `loris:`, driving its own sockets at one byte per 100ms | 8 |
+| `pipeline:`, two requests in one write through `raw.py` | 5 |
+| `head:` and `cond:` and `range:`, counting bytes on the wire after a `raw.py` request | 4 |
+| `conc:`, five aborted transfers and `/proc/PID/status` for SIGPIPE | 2 |
+| `ifrange:`, a `cmp(1)` of a partial file curl was required not to touch | 1 |
+| `stderr:` and `server:`, the two servers' logs and `kill -0` | 2 |
+
+None of those is vacuous, but nothing was stopping the number from growing.
+The gate fails if it does, and it lists what survived so the new one can be
+named. Watched with a planted assertion of exactly the audited shape, two
+`sed` lookups of a field that is in no response compared to each other: the
+run reports 87 against a ceiling of 86 and prints `bogus: two absences agree`
+in the list.
+
+The 2 skips in that run are not in the table and are the subject of the next
+section.
+
 ### What a clone gets
 
 Every fixture the suite uses it writes itself: the document root, the secret
