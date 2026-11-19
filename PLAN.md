@@ -370,12 +370,14 @@ existed at that point.
       why: every positive assertion here is curl's reading of the response. A
       header curl is lenient about, and curl is lenient about several, is
       a header this suite cannot see is wrong.
-      landed: a slice, 9 assertions, 295 -> 304. python's `http.client`
+      landed: 13 assertions, 295 -> 304 and 307 -> 311. python's `http.client`
             fetches the same URL curl just fetched and both report the status
             and one field: `Content-Type` for a 200 and for a 403,
             `Content-Length` for the index and for a 404, `Last-Modified`,
             `ETag`, `Accept-Ranges`, and `Allow` on a 405.
-      remains: the other fixtures, HEAD, ranges, conditionals, and the
+            HEAD is in now as well, four requests whose field section
+            http.client parses knowing there is no body to follow.
+      remains: ranges, conditionals, and the
             refusals that need a malformed request. The first version of the
             405 case asked for `Allow` on a GET of `/`, where there is none,
             so both clients reported nothing and the comparison passed on two

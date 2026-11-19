@@ -675,9 +675,17 @@ fi
 # asked for Allow on a GET of /, which is a 200 with no Allow in it, so both
 # clients reported nothing and the assertion compared two absences and
 # passed. A field neither client found says nothing about either of them.
+# curl needs -I for HEAD: -X HEAD leaves it waiting for a body that the
+# Content-Length promises and the method forbids, until --max-time. $_a is
+# deliberately unquoted so that "-X POST" splits into two words.
 tcli() {
 	_m=${4:-GET}
-	fetch "$2" -X "$_m"
+	case "$_m" in
+	HEAD) _a='-I' ;;
+	GET)  _a='' ;;
+	*)    _a="-X $_m" ;;
+	esac
+	fetch "$2" $_a
 	_c=$(sed -n "s/^$3: *//p" "$TD/h" | tr -d '\r')
 	_p=$(python3 - "$PORT" "$2" "$3" "$_m" <<'PYCLI'
 import http.client, sys
@@ -704,6 +712,15 @@ tcli 'Accept-Ranges'     /big.bin     Accept-Ranges
 tcli 'a 404 refusal'     /nope.txt    Content-Length
 tcli 'a 403 refusal'     /.hidden     Content-Type
 tcli 'a 405 Allow'       /            Allow         POST
+
+# HEAD through both clients. http.client knows a HEAD response has no body
+# whatever Content-Length says, so it is a second reading of the rule that
+# the headers are a GET's headers and the body is absent, by a parser that
+# is not curl's.
+tcli 'HEAD Content-Length' /ok.txt      Content-Length HEAD
+tcli 'HEAD Content-Type'   /a.png       Content-Type   HEAD
+tcli 'HEAD the ETag'       /ok.txt      ETag           HEAD
+tcli 'HEAD a 404'          /nope.txt    Content-Length HEAD
 
 # ---------------------------------------------------------------------------
 # 8. HEAD
@@ -1891,7 +1908,7 @@ else bad 'server: still running' "it died; stderr: $(cat "$TD/log")"; fi
 # This is a floor and not an equality, so the loris section failing to start
 # its second server -- 1 assertion where there are otherwise 9 -- is reported
 # once by the assertion that noticed, not twice.
-TOTAL=307
+TOTAL=311
 _tot=$((pass + fail + skip))
 printf '\nsuite: %d assertions ran, this file holds %d\n' "$_tot" "$TOTAL"
 if [ "$_tot" -lt "$TOTAL" ]; then
