@@ -34,7 +34,7 @@ test: all
 # line in a suite's output as its result.
 # Both branches of the gate have been watched to fire, which is why the
 # stand-in's body is a variable. `make test-stub STUB_FLOOR=250` takes the
-# floor branch: "only [219] assertions went red". And
+# floor branch: "only [221] assertions went red". And
 # `make test-stub STUB='exec /usr/bin/curl "$$@"'` makes the stand-in the real
 # curl, so the suite passes and the gate takes its other branch. The absolute
 # path is not optional there: the stand-in is first on PATH, so a bare `curl`
@@ -45,7 +45,7 @@ test: all
 # a curl that says nothing. 86 assertions do, and they are the ones whose
 # oracle is not curl -- 64 raw.py requests, the loris and pipeline sockets,
 # /proc/PID/status, kill -0 -- so the run is also the measurement of how many
-# of this suite's assertions are curl comparisons. 219 of 307 are. The
+# of this suite's assertions are curl comparisons. 221 of 307 are. The
 # ceiling is exact because the interesting direction is growth: an assertion
 # added tomorrow that passes without curl is either a new raw.py case, which
 # wants the number moved deliberately, or it is vacuous.

@@ -499,7 +499,7 @@ it had to open, so "two URLs, one connection" is a statement about the socket
 that no status code can make.
 
 An oracle that says nothing is not an oracle that agrees. Run with `curl`
-replaced by a stand-in that prints nothing and exits 0, the suite reports 219
+replaced by a stand-in that prints nothing and exits 0, the suite reports 221
 failures, which is what it should do, and one assertion was green inside that
 run: `head: headers identical to GET` diffed the two saved header blocks, and
 two empty files diff clean. It now requires a 200 status line in each block
@@ -515,7 +515,7 @@ pass and the gate fail.
 
 ### How many of the 307 are curl comparisons
 
-219. The stand-in run is the measurement: an assertion that goes red when
+221. The stand-in run is the measurement: an assertion that goes red when
 curl says nothing had curl for an oracle, and one that stays green did not.
 86 stay green, and that number is now a ceiling in the Makefile rather than a
 figure nobody read:
@@ -537,8 +537,22 @@ named. Watched with a planted assertion of exactly the audited shape, two
 run reports 87 against a ceiling of 86 and prints `bogus: two absences agree`
 in the list.
 
-The 2 skips in that run are not in the table and are the subject of the next
-section.
+### A skip that fired on the server, not on the oracle
+
+That run used to end with 2 skips as well, and they were the shape the
+collection keeps finding: a skip counted as a pass. `curl --etag-save` writes
+the tag it parsed out of the 200 to a file, and the suite skipped its two
+assertions when that file came back empty, on the theory that this curl is
+too old to have the option. An empty file is also what a curl that says
+nothing leaves, and what a server that stopped sending `ETag` would leave, so
+the one circumstance in which the assertions matter most was the circumstance
+in which they did not run.
+
+curl exits 2 and prints the name of an option it does not know, so that is
+what the skip asks about now. Both branches were watched: with a stand-in
+that rejects only `--etag-save` and execs the real curl otherwise, the run is
+305 passed and 2 skipped and the total is still 307; with the stand-in that
+says nothing, the two are failures and the run has no skips in it at all.
 
 ### What a clone gets
 

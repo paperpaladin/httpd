@@ -878,14 +878,26 @@ fi
 
 # curl does the whole dance: it parses the tag out of the 200 and builds the
 # conditional request itself.
+#
+# The skip below is for a curl too old to have --etag-save, which is the one
+# thing this suite cannot do anything about, and it used to fire on an empty
+# file instead. An empty file is also what a curl that says nothing leaves,
+# and what a server that stopped sending ETag leaves, so the stand-in run
+# turned these two assertions into two skips and stayed quiet about them.
+# curl exits 2 and names the option it does not know, so ask about that.
 rm -f "$TD/et"
 curl --http1.1 -sS --max-time "$MT" --etag-save "$TD/et" -o /dev/null \
      "$U/ok.txt" 2>"$TD/curlerr"
+_rc=$?
 SAVED=$(tr -d '\r\n' < "$TD/et" 2>/dev/null)
-if [ -z "$SAVED" ]; then
+if [ "$_rc" = 2 ] && grep -q 'etag-save' "$TD/curlerr"; then
 	skipt 'etag: curl --etag-save read the tag' \
-	      "this curl saved nothing: $(cat "$TD/curlerr")"
-	skipt 'etag: curl --etag-compare gets 304' 'no saved tag to compare'
+	      "this curl has no --etag-save: $(cat "$TD/curlerr")"
+	skipt 'etag: curl --etag-compare gets 304' 'no option to compare with'
+elif [ -z "$SAVED" ]; then
+	bad 'etag: curl --etag-save read the tag' \
+	    "curl exited $_rc and saved no tag" "$(cat "$TD/curlerr")"
+	bad 'etag: curl --etag-compare gets 304' 'no saved tag to compare'
 elif [ "$SAVED" = "$ET" ]; then
 	ok 'etag: curl --etag-save read the tag'
 	tstatus 'etag: curl --etag-compare gets 304' 304 /ok.txt \
