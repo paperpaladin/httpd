@@ -478,24 +478,34 @@ the section above says plainly, so it is not among them:
 | `date(1)` | the `Last-Modified` value | formats the same mtime through different code |
 | `/proc/PID/status` | SIGPIPE is ignored | the kernel's own view of the live process |
 | `/proc/PID/io` | the 10MB file is read once, not twice | the kernel counts the reads, so a server that works and is half the speed is visible |
-| python3 `http.client` | status and one field per request, 13 of them | a second client, parsing the status line and the field section itself, sharing no code with curl |
+| python3 `http.client` | status and one field per request, 18 of them | a second client, parsing the status line and the field section itself, sharing no code with curl |
 | `t/raw.py` | malformed requests | **ours**, and therefore the weakest, see below |
 
 ### What the second client can and cannot see
 
 python3's `http.client` fetches the URL curl has just fetched and both report
-the status and one named field. Thirteen requests so far: `Content-Type`,
+the status and one named field. Eighteen requests so far: `Content-Type`,
 `Content-Length`, `Last-Modified`, `ETag`, `Accept-Ranges` and `Allow` on
-GET, and four HEAD requests, where http.client knows a HEAD response has no
-body whatever the `Content-Length` says and reads the field section with its
-own parser.
+GET, four HEAD requests, where http.client knows a HEAD response has no body
+whatever the `Content-Length` says, and five range requests, where the fifth
+argument of `tcli` is one request header that curl sends as `-H` and
+http.client sends from its headers dict, so both clients ask the same
+question.
 
-What it catches is a header curl is lenient about and another parser is not.
-What it does not catch is a wrong value both clients read the same way, which
-was measured rather than assumed: with `Content-Length: 0` planted on HEAD
-responses, four assertions go red and `client: HEAD Content-Length` is not
-one of them, because curl and http.client both read 0 and agree. A
-differential is evidence about parsing, not about the number.
+One mutation is caught by these assertions and by nothing else in the suite:
+emit `Accept-Ranges: bytes` twice. curl's saved header block then has two
+lines and http.client's `getheader` returns them joined with a comma, so
+`client: Accept-Ranges` fails alone, 315 passed and 1 failed. Every other
+assertion greps for a line that is still there.
+
+What they do not catch is a wrong value both clients read the same way, which
+was measured rather than assumed twice. With `Content-Length: 0` planted on
+HEAD responses, four assertions go red and `client: HEAD Content-Length` is
+not one of them, because curl and http.client both read 0. With a trailing
+space planted in `Content-Range`, eighteen range assertions go red and the
+five `client:` range rows do not, because http.client strips the leading
+whitespace of a field value and not the trailing. A differential is evidence
+about parsing, not about the number.
 
 `t/raw.py` exists because curl is a correct client: it will not put a space
 before a colon, send two conflicting `Content-Length` headers, or dribble a
@@ -515,7 +525,7 @@ it had to open, so "two URLs, one connection" is a statement about the socket
 that no status code can make.
 
 An oracle that says nothing is not an oracle that agrees. Run with `curl`
-replaced by a stand-in that prints nothing and exits 0, the suite reports 225
+replaced by a stand-in that prints nothing and exits 0, the suite reports 230
 failures, which is what it should do, and one assertion was green inside that
 run: `head: headers identical to GET` diffed the two saved header blocks, and
 two empty files diff clean. It now requires a 200 status line in each block
@@ -529,9 +539,9 @@ of its branches have been watched to fire: `STUB_FLOOR=250` for the floor,
 and a stand-in that is the real curl for the other one, which makes the suite
 pass and the gate fail.
 
-### How many of the 311 are curl comparisons
+### How many of the 316 are curl comparisons
 
-225. The stand-in run is the measurement: an assertion that goes red when
+230. The stand-in run is the measurement: an assertion that goes red when
 curl says nothing had curl for an oracle, and one that stays green did not.
 86 stay green, and that number is now a ceiling in the Makefile rather than a
 figure nobody read:
@@ -567,7 +577,7 @@ in which they did not run.
 curl exits 2 and prints the name of an option it does not know, so that is
 what the skip asks about now. Both branches were watched: with a stand-in
 that rejects only `--etag-save` and execs the real curl otherwise, the run is
-309 passed and 2 skipped and the total is still 311; with the stand-in that
+314 passed and 2 skipped and the total is still 316; with the stand-in that
 says nothing, the two are failures and the run has no skips in it at all.
 
 ### What a clone gets
@@ -578,18 +588,18 @@ seed, and the twelve typed files. Nothing is read from this machine, nothing
 from `$HOME`, and the only path outside the repository that is opened is
 `/proc/PID/status` for the server the suite started a moment earlier.
 Measured, not assumed: a `git clone` into an empty directory, `make`, `make
-test`, 311 passed, 0 failed, 0 skipped, the same figures as here.
+test`, 316 passed, 0 failed, 0 skipped, the same figures as here.
 
-With `file(1)` absent from `PATH` it is 307 passed, 4 skipped, and the four
+With `file(1)` absent from `PATH` it is 312 passed, 4 skipped, and the four
 skips are printed and counted. That is the only oracle whose absence reduces
 the run, and it is one of six.
 
 The arithmetic is now asserted rather than left for a reader to check. The
 suite prints how many assertions it reached and fails if that is fewer than
-the 311 the file holds, because a skip keeps the total and a deleted
+the 316 the file holds, because a skip keeps the total and a deleted
 assertion does not. Watched both ways: with `file(1)` hidden the run is 303
-passed and 4 skipped and the total is still 311, and with the four `skipt`
-lines deleted as well it is 307 and red.
+passed and 4 skipped and the total is still 316, and with the four `skipt`
+lines deleted as well it is 312 and red.
 
 ## What does not work
 

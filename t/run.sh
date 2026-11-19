@@ -679,18 +679,23 @@ fi
 # Content-Length promises and the method forbids, until --max-time. $_a is
 # deliberately unquoted so that "-X POST" splits into two words.
 tcli() {
-	_m=${4:-GET}
+	_m=${4:-GET}; _hdr=${5:-}
 	case "$_m" in
 	HEAD) _a='-I' ;;
 	GET)  _a='' ;;
 	*)    _a="-X $_m" ;;
 	esac
-	fetch "$2" $_a
+	if [ -n "$_hdr" ]; then fetch "$2" $_a -H "$_hdr"
+	else                   fetch "$2" $_a; fi
 	_c=$(sed -n "s/^$3: *//p" "$TD/h" | tr -d '\r')
-	_p=$(python3 - "$PORT" "$2" "$3" "$_m" <<'PYCLI'
+	_p=$(python3 - "$PORT" "$2" "$3" "$_m" "$_hdr" <<'PYCLI'
 import http.client, sys
+h = {}
+if sys.argv[5]:
+    k, _, v = sys.argv[5].partition(":")
+    h[k.strip()] = v.strip()
 conn = http.client.HTTPConnection("127.0.0.1", int(sys.argv[1]), timeout=10)
-conn.request(sys.argv[4], sys.argv[2])
+conn.request(sys.argv[4], sys.argv[2], headers=h)
 r = conn.getresponse()
 r.read()
 print("%d|%s" % (r.status, r.getheader(sys.argv[3]) or ""))
@@ -721,6 +726,15 @@ tcli 'HEAD Content-Length' /ok.txt      Content-Length HEAD
 tcli 'HEAD Content-Type'   /a.png       Content-Type   HEAD
 tcli 'HEAD the ETag'       /ok.txt      ETag           HEAD
 tcli 'HEAD a 404'          /nope.txt    Content-Length HEAD
+
+# Ranges. The fifth argument is one request header, sent by curl as -H and
+# by http.client in its headers dict, so both clients ask the same question.
+# ok.txt is 14 bytes, which is where -4 and the 416 come from.
+tcli 'a 206 Content-Range'  /ok.txt Content-Range  GET 'Range: bytes=0-3'
+tcli 'a 206 Content-Length' /ok.txt Content-Length GET 'Range: bytes=0-3'
+tcli 'a suffix range'       /ok.txt Content-Range  GET 'Range: bytes=-4'
+tcli 'a 416 Content-Range'  /ok.txt Content-Range  GET 'Range: bytes=20-'
+tcli 'a HEAD 206'           /ok.txt Content-Range  HEAD 'Range: bytes=2-5'
 
 # ---------------------------------------------------------------------------
 # 8. HEAD
@@ -1908,7 +1922,7 @@ else bad 'server: still running' "it died; stderr: $(cat "$TD/log")"; fi
 # This is a floor and not an equality, so the loris section failing to start
 # its second server -- 1 assertion where there are otherwise 9 -- is reported
 # once by the assertion that noticed, not twice.
-TOTAL=311
+TOTAL=316
 _tot=$((pass + fail + skip))
 printf '\nsuite: %d assertions ran, this file holds %d\n' "$_tot" "$TOTAL"
 if [ "$_tot" -lt "$TOTAL" ]; then
