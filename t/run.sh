@@ -949,6 +949,16 @@ tbody   'etag: a wrong tag sends the body' 'plain text ok' /ok.txt \
         -H 'If-None-Match: "not-this-one"'
 tstatus 'etag: HEAD gets 304 too'        304 /ok.txt -I -H "If-None-Match: $ET"
 
+# The conditional half of the differential, here rather than up in section 7b
+# because it needs the tag and the date those sections read off the wire. A
+# 304 is the response most likely to be framed wrongly -- no body, and no
+# Content-Length to say so -- and http.client decides for itself when that
+# response has ended.
+tcli 'a 304 by tag'        /ok.txt ETag           GET "If-None-Match: $ET"
+tcli 'a 304 by date'       /ok.txt ETag           GET "If-Modified-Since: $LM"
+tcli 'a stale tag is 200'  /ok.txt Content-Length GET 'If-None-Match: "nope"'
+tcli 'a 304 keeps its date' /ok.txt Last-Modified GET "If-None-Match: $ET"
+
 # RFC 9110 13.1.2: "*" matches whenever a current representation exists.
 tstatus 'etag: If-None-Match * is 304'   304 /ok.txt -H 'If-None-Match: *'
 tstatus 'etag: * on a dir index is 304'  304 /     -H 'If-None-Match: *'
@@ -1922,7 +1932,7 @@ else bad 'server: still running' "it died; stderr: $(cat "$TD/log")"; fi
 # This is a floor and not an equality, so the loris section failing to start
 # its second server -- 1 assertion where there are otherwise 9 -- is reported
 # once by the assertion that noticed, not twice.
-TOTAL=316
+TOTAL=320
 _tot=$((pass + fail + skip))
 printf '\nsuite: %d assertions ran, this file holds %d\n' "$_tot" "$TOTAL"
 if [ "$_tot" -lt "$TOTAL" ]; then

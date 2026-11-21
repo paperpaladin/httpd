@@ -365,28 +365,42 @@ existed at that point.
       would be a stronger statement than any list, and `--parse` would also
       make the parser testable without the 100-connection machinery. This is
       the single largest gap in the suite.
-- [ ] A second HTTP client as a differential: `wget`, `nghttp`, or python's
+- [x] A second HTTP client as a differential: `wget`, `nghttp`, or python's
       `http.client`, run against the same fixtures.
       why: every positive assertion here is curl's reading of the response. A
       header curl is lenient about, and curl is lenient about several, is
       a header this suite cannot see is wrong.
-      landed: 18 assertions, 295 -> 304, 307 -> 311 and 311 -> 316. python's `http.client`
-            fetches the same URL curl just fetched and both report the status
-            and one field: `Content-Type` for a 200 and for a 403,
-            `Content-Length` for the index and for a 404, `Last-Modified`,
-            `ETag`, `Accept-Ranges`, and `Allow` on a 405.
-            HEAD is in now as well, four requests whose field section
-            http.client parses knowing there is no body to follow, and five
-            range requests including the 416. Duplicating the
-            Accept-Ranges field is caught by one assertion in the suite and
-            it is one of these.
-      remains: conditionals, and the
-            refusals that need a malformed request. The first version of the
-            405 case asked for `Allow` on a GET of `/`, where there is none,
-            so both clients reported nothing and the comparison passed on two
-            absences; the helper now refuses to compare a field curl did not
-            find, and the rest of the differential should be written with that
-            in mind.
+      done: 22 assertions, in four steps: 295 -> 304, 307 -> 311,
+            311 -> 316 and 316 -> 320. python's `http.client` fetches the
+            same URL curl just fetched and both report the status and one
+            field: `Content-Type` for a 200 and for a 403, `Content-Length`
+            for the index and for a 404, `Last-Modified`, `ETag`,
+            `Accept-Ranges`, and `Allow` on a 405; four HEAD requests, whose
+            field section http.client parses knowing there is no body to
+            follow whatever the `Content-Length` says; five range requests
+            including the 416; and four conditionals, three of them 304s,
+            where no `Content-Length` is sent and the end of the response is
+            the client's own decision.
+            Two mutations are caught here and nowhere else in the suite, both
+            of them one field sent twice: `Accept-Ranges` on the 200, which
+            fails one assertion, and `ETag` on the 304, which fails two.
+            curl saves two lines and http.client joins them with a comma,
+            while every other assertion greps for a line that is still there.
+            Two more mutations were measured and are NOT caught: a
+            `Content-Length: 0` on HEAD responses and a trailing space in
+            `Content-Range`. Both clients read the same wrong value and
+            agree, and the suite's own value assertions are what go red. A
+            differential is evidence about parsing, not about the number, and
+            the README says so.
+            The first version of the 405 case asked for `Allow` on a GET of
+            `/`, where there is none, so both clients reported nothing and
+            the comparison passed on two absences. The helper refuses to
+            compare a field curl did not find.
+            Not covered, and not coverable by this item: the malformed
+            requests. http.client is a correct client, like curl, and will
+            not send a space before a colon or two conflicting
+            `Content-Length` fields. Those are `t/raw.py`'s, which is ours
+            and which the README ranks last for that reason.
 - [ ] A real intermediary in front of it for the smuggling cases: two
       instances with one proxying to the other.
       why: the smuggling refusals are justified by what a *next hop* would do
