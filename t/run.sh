@@ -1872,6 +1872,40 @@ else
 	else bad 'loris: silent connection reaped' \
 	         "raw.py exit $_rc, output [$(cat "$TD/raw2")]"; fi
 
+	# The connection cap. MAXCONN is 256 and the machine never gets near
+	# it, so the branch that stops polling the listener at nconn ==
+	# MAXCONN has never run in a test. 256 sockets that connect and then
+	# say nothing fill every slot; the client after them can only be
+	# accepted once the deadline has reaped one, which on this server is
+	# a second away. A listener that stopped polling and did not start
+	# again leaves that client waiting until --max-time.
+	python3 - "$PORT2" >"$TD/hold" 2>&1 <<'PYHOLD' &
+import socket, sys, time
+port = int(sys.argv[1])
+held = [socket.create_connection(("127.0.0.1", port), timeout=5)
+        for _ in range(256)]
+print("ready")
+sys.stdout.flush()
+time.sleep(30)
+PYHOLD
+	HOLD=$!
+	i=0
+	while [ "$i" -lt 100 ]; do
+		grep -q ready "$TD/hold" 2>/dev/null && break
+		sleep 0.05; i=$((i + 1))
+	done
+	_st=$(curl --http1.1 -sS --max-time "$MT" -o "$TD/b" \
+	           -w '%{http_code}' "http://127.0.0.1:$PORT2/ok.txt" \
+	           2>"$TD/curlerr") || _st="curl-exit-$?"
+	kill "$HOLD" 2>/dev/null; wait "$HOLD" 2>/dev/null
+	if [ "$_st" = 200 ] && [ "$(cat "$TD/b")" = 'plain text ok' ]; then
+		ok 'conc: 256 held connections, and the next client is still served'
+	else
+		bad 'conc: 256 held connections, and the next client is still served' \
+		    "status [$_st]" "$(head -c 200 "$TD/hold")" \
+		    "$(cat "$TD/curlerr")"
+	fi
+
 	# And the slow server is still serving afterwards.
 	raw2 "$REQ"
 	if [ "$RST2" = 200 ]; then ok 'loris: still serving after all that'
@@ -1932,7 +1966,7 @@ else bad 'server: still running' "it died; stderr: $(cat "$TD/log")"; fi
 # This is a floor and not an equality, so the loris section failing to start
 # its second server -- 1 assertion where there are otherwise 9 -- is reported
 # once by the assertion that noticed, not twice.
-TOTAL=320
+TOTAL=321
 _tot=$((pass + fail + skip))
 printf '\nsuite: %d assertions ran, this file holds %d\n' "$_tot" "$TOTAL"
 if [ "$_tot" -lt "$TOTAL" ]; then

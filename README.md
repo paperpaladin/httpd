@@ -529,7 +529,7 @@ it had to open, so "two URLs, one connection" is a statement about the socket
 that no status code can make.
 
 An oracle that says nothing is not an oracle that agrees. Run with `curl`
-replaced by a stand-in that prints nothing and exits 0, the suite reports 234
+replaced by a stand-in that prints nothing and exits 0, the suite reports 235
 failures, which is what it should do, and one assertion was green inside that
 run: `head: headers identical to GET` diffed the two saved header blocks, and
 two empty files diff clean. It now requires a 200 status line in each block
@@ -543,9 +543,9 @@ of its branches have been watched to fire: `STUB_FLOOR=250` for the floor,
 and a stand-in that is the real curl for the other one, which makes the suite
 pass and the gate fail.
 
-### How many of the 320 are curl comparisons
+### How many of the 321 are curl comparisons
 
-234. The stand-in run is the measurement: an assertion that goes red when
+235. The stand-in run is the measurement: an assertion that goes red when
 curl says nothing had curl for an oracle, and one that stays green did not.
 86 stay green, and that number is now a ceiling in the Makefile rather than a
 figure nobody read:
@@ -581,7 +581,7 @@ in which they did not run.
 curl exits 2 and prints the name of an option it does not know, so that is
 what the skip asks about now. Both branches were watched: with a stand-in
 that rejects only `--etag-save` and execs the real curl otherwise, the run is
-318 passed and 2 skipped and the total is still 320; with the stand-in that
+319 passed and 2 skipped and the total is still 321; with the stand-in that
 says nothing, the two are failures and the run has no skips in it at all.
 
 ### What a clone gets
@@ -592,18 +592,18 @@ seed, and the twelve typed files. Nothing is read from this machine, nothing
 from `$HOME`, and the only path outside the repository that is opened is
 `/proc/PID/status` for the server the suite started a moment earlier.
 Measured, not assumed: a `git clone` into an empty directory, `make`, `make
-test`, 320 passed, 0 failed, 0 skipped, the same figures as here.
+test`, 321 passed, 0 failed, 0 skipped, the same figures as here.
 
-With `file(1)` absent from `PATH` it is 316 passed, 4 skipped, and the four
+With `file(1)` absent from `PATH` it is 317 passed, 4 skipped, and the four
 skips are printed and counted. That is the only oracle whose absence reduces
 the run, and it is one of six.
 
 The arithmetic is now asserted rather than left for a reader to check. The
 suite prints how many assertions it reached and fails if that is fewer than
-the 320 the file holds, because a skip keeps the total and a deleted
+the 321 the file holds, because a skip keeps the total and a deleted
 assertion does not. Watched both ways: with `file(1)` hidden the run is 303
-passed and 4 skipped and the total is still 320, and with the four `skipt`
-lines deleted as well it is 316 and red.
+passed and 4 skipped and the total is still 321, and with the four `skipt`
+lines deleted as well it is 317 and red.
 
 ## What does not work
 
@@ -679,7 +679,14 @@ source naming its upgrade path)
   request target in 2048 (414). A request body is read and discarded up to
   1MiB, over which it is 413.
 - 256 connections, a compile-time constant. Past that, new connections sit
-  in the listen backlog until a slot frees.
+  in the listen backlog until a slot frees. The branch that stops polling the
+  listener at that number had never run in a test until `conc: 256 held
+  connections, and the next client is still served`, which opens 256 sockets
+  that say nothing and then asks for a file through curl. The boundary is
+  sharp: with 255 held the next client is answered in 0.00s, with 256 it
+  waits 2.01s for the request deadline to reap one of them. A mutant that
+  stops polling the listener and never starts again survives the other 320
+  assertions and fails this one.
 - A refusal always closes the connection, including 404 and 405. Those are
   answered before the body drainer has run, so the request's body may still be
   in the socket and keeping the connection open would mean reading it as the

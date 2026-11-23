@@ -428,3 +428,18 @@ existed at that point.
       backlog and reaping paths the machine never makes happen.
       why: the `nconn == MAXCONN` branch that stops polling the listener has
       never executed in a test run.
+      landed: 1 assertion, 320 -> 321, reaching that branch without a second
+            build. 256 sockets connect to the one-second server and say
+            nothing, filling every slot, and the client after them is
+            answered once the deadline has reaped one. The boundary was
+            measured either side: 255 held and the next client waits 0.00s,
+            256 held and it waits 2.01s. A latch that stops polling the
+            listener and never starts again passes the other 320 assertions
+            and fails this one, so it was an unkillable mutant until now.
+      remains: the lowered-MAXCONN build and `-t 0`. With `-DMAXCONN=4` the
+            suite is 318 passed and 2 failed: 56 of the 100 parallel clients
+            get nothing in 60 seconds, which is the SYN backoff behind a full
+            accept queue rather than a defect, and the two assertions that
+            fail say nothing about the server. A green run at MAXCONN 4 needs
+            the concurrency section to be told what the cap is, and the
+            constant needs to be overridable at build time, which it is not.
