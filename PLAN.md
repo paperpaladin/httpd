@@ -383,7 +383,8 @@ existed at that point.
             the client's own decision.
             Two mutations are caught here and nowhere else in the suite, both
             of them one field sent twice: `Accept-Ranges` on the 200, which
-            fails one assertion, and `ETag` on the 304, which fails two.
+            fails one assertion of 321, and `ETag` on the 304, which fails
+            two.
             curl saves two lines and http.client joins them with a comma,
             while every other assertion greps for a line that is still there.
             Two more mutations were measured and are NOT caught: a

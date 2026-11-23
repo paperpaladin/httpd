@@ -496,9 +496,9 @@ to say so, so where it ends is the client's decision.
 
 Two mutations are caught by these assertions and by nothing else in the
 suite, both of them a field sent twice. `Accept-Ranges: bytes` emitted twice
-fails `client: Accept-Ranges` alone, 315 passed and 1 failed. `ETag` emitted
+fails `client: Accept-Ranges` alone, 320 passed and 1 failed. `ETag` emitted
 twice on the 304 fails `client: a 304 by tag` and `client: a 304 by date`,
-318 passed and 2 failed. curl's saved header block has two lines and
+319 passed and 2 failed. curl's saved header block has two lines and
 http.client's `getheader` returns them joined with a comma; every other
 assertion in the file greps for a line that is still there.
 
