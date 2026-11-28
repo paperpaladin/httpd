@@ -497,8 +497,8 @@ to say so, so where it ends is the client's decision.
 Two mutations are caught by these assertions and by nothing else in the
 suite, both of them a field sent twice. `Accept-Ranges: bytes` emitted twice
 fails `client: Accept-Ranges` alone, 320 passed and 1 failed. `ETag` emitted
-twice on the 304 fails `client: a 304 by tag` and `client: a 304 by date`,
-319 passed and 2 failed. curl's saved header block has two lines and
+twice on the 304 fails `client: a 304 by tag` and `client: a 304 by date`, 319
+passed and 2 failed. curl's saved header block has two lines and
 http.client's `getheader` returns them joined with a comma; every other
 assertion in the file greps for a line that is still there.
 
@@ -580,8 +580,8 @@ in which they did not run.
 
 curl exits 2 and prints the name of an option it does not know, so that is
 what the skip asks about now. Both branches were watched: with a stand-in
-that rejects only `--etag-save` and execs the real curl otherwise, the run is
-319 passed and 2 skipped and the total is still 321; with the stand-in that
+that rejects only `--etag-save` and execs the real curl otherwise, the run is 319
+passed and 2 skipped and the total is still 321; with the stand-in that
 says nothing, the two are failures and the run has no skips in it at all.
 
 ### What a clone gets
