@@ -537,11 +537,19 @@ before it will compare them, and goes red under the stand-in.
 
 That run is a target rather than a measurement someone made once. `make test`
 ends with `make test-stub`, which runs the whole of `t/run.sh` again with the
-stand-in on `PATH` and requires the result to be red and at least 150
+stand-in on `PATH` and requires the result to be red and at least 235
 assertions to have failed, printing the number it got beside the floor. Both
 of its branches have been watched to fire: `STUB_FLOOR=250` for the floor,
 and a stand-in that is the real curl for the other one, which makes the suite
 pass and the gate fail.
+
+That floor was 150 for as long as the run produced 235, which is 84
+curl-driven assertions of slack. Measured: delete every `tctype` and
+`tstatus` line, 70 assertions, lower `TOTAL` to match, and the gate prints
+`ok  stub: 165 of this suite's assertions are curl comparisons` and `make
+test` is green. 235 is the figure the run produces and it is the floor now.
+Growth in the curl-driven set raises the red count and passes; growth in the
+set that needs no curl hits the exact ceiling below instead.
 
 ### How many of the 321 are curl comparisons
 
