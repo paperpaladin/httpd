@@ -455,7 +455,11 @@ terr 'redirect: /nodir/ is still 403' 403 'Forbidden' /nodir/
 # tdeny NAME WANT PATH [curl args...]
 # DENY_N attacks were made; DENY_IN of them left their own response body in
 # the corpus the final grep reads. The two have to be equal or that grep is
-# searching bytes some other request left behind.
+# searching bytes some other request left behind. DENY_WANT is how many
+# tdeny calls this file holds, written down, because "at least 20" was the
+# first version and the file holds 26: six attacks could be deleted and the
+# grep would still report that the secret was never served.
+DENY_WANT=26
 DENY_N=0
 DENY_IN=0
 tdeny() {
@@ -542,9 +546,9 @@ traw 'literal NUL in a field' 400 \
 # the attacks' own answers. This file is non-empty even with curl replaced by
 # a stand-in that prints nothing, because t/raw.py keeps filling it, so "not
 # empty" was never the right requirement.
-if [ "$DENY_N" -lt 20 ] || [ "$DENY_IN" != "$DENY_N" ]; then
+if [ "$DENY_N" != "$DENY_WANT" ] || [ "$DENY_IN" != "$DENY_N" ]; then
 	bad 'deny: secret never served' \
-	    "$DENY_IN of $DENY_N containment attacks left a response in the corpus"
+	    "$DENY_IN of $DENY_N containment attacks left a response in the corpus, and this file holds $DENY_WANT"
 elif grep -q "$SECRET" "$TD/allbodies"; then
 	bad 'deny: secret never served' \
 	    'the SECRET appeared in a response body collected by this suite'
@@ -1252,8 +1256,16 @@ IFR_LM=$(sed -n 's/^Last-Modified: //p' "$TD/h" | tr -d '\r')
 # field. So tifr reads curl's own trace of what it put on the wire and
 # refuses to make the assertion at all if If-Range and Range are not both
 # there with a value. The four counters are printed at the end of the section
-# and all four are required to be non-zero, which is the thing that fails if
-# a later edit stops exercising one of the branches.
+# and each is required to equal the figure written down beside it, which is
+# the thing that fails if a later edit stops exercising one of the branches.
+#
+# Non-zero was the first version of that requirement and it was nine
+# assertions of slack: 13 requests carry the header, 2/5/2/4 across the four
+# branches, and every one of those four can lose all but one of its
+# assertions with the gate still reporting that all four branches were
+# reached. The README recorded a surviving harness mutant for exactly that,
+# an assertion removed from a branch that still had another one. The exact
+# counts kill it.
 #
 # The kinds are the two the code branches on, and the split is 13.1.5's own:
 # a validator whose first character is a DQUOTE is an entity-tag, anything
@@ -1491,17 +1503,20 @@ fi
 #
 # Printed because they are the answer to "did the new code path run": the
 # numbers come from requests whose If-Range curl confirmed on the wire, and
-# every one of them is paired with an asserted status above. A zero here is
-# an If-Range branch nothing reached.
+# every one of them is paired with an asserted status above.
+#
+# The expected counts are written down here rather than compared against each
+# other, because a total that is also its own denominator cannot report a
+# discrepancy. Moving one of these four is a deliberate edit.
 # ---------------------------------------------------------------------------
+IFR_WANT='2 5 2 4'
 printf 'ifrange branches: tag honoured %d, tag ignored %d, date honoured %d, date ignored %d\n' \
        "$ifr_tag_ok" "$ifr_tag_no" "$ifr_date_ok" "$ifr_date_no"
-if [ "$ifr_tag_ok" -gt 0 ] && [ "$ifr_tag_no" -gt 0 ] &&
-   [ "$ifr_date_ok" -gt 0 ] && [ "$ifr_date_no" -gt 0 ]; then
+if [ "$ifr_tag_ok $ifr_tag_no $ifr_date_ok $ifr_date_no" = "$IFR_WANT" ]; then
 	ok 'ifrange: all four branches were reached'
 else
 	bad 'ifrange: all four branches were reached' \
-	    "tag $ifr_tag_ok/$ifr_tag_no, date $ifr_date_ok/$ifr_date_no"
+	    "want $IFR_WANT, got $ifr_tag_ok $ifr_tag_no $ifr_date_ok $ifr_date_no"
 fi
 
 # ---------------------------------------------------------------------------

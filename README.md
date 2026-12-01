@@ -71,6 +71,12 @@ to have grown the file by its own response, counted as it goes and compared
 at the end. Two things kept it honest: deleting the line that appends a body
 turns it red, and so does the stand-in run.
 
+The count of attacks was itself a floor, "at least 20", while the file holds
+26. Measured: delete the `deny: upper-case hex` attack and lower `TOTAL` by
+one, and the run is 320 passed, 0 failed with `ok  deny: secret never
+served` in it. It is an equality against a figure written down now, so the
+five remaining spare attacks cannot be deleted quietly either.
+
 Also in that commit: `fetch` truncates the files it tells curl to write to.
 curl leaves `-o` and `-D` untouched when it writes nothing, so a failed
 request left the previous response in both files and the next assertion read
@@ -378,7 +384,8 @@ and this suite has already been caught by a header curl did not send: the
 with no such field in it. So every header-level assertion goes through one
 wrapper that reads curl's own trace of what it put on the wire and refuses to
 make the assertion at all unless `If-Range` and `Range` are both there with a
-value. The suite prints the counts and requires all four to be non-zero:
+value. The suite prints the counts and requires each to equal the figure
+written down beside it:
 
 ```
 ifrange branches: tag honoured 2, tag ignored 5, date honoured 2, date ignored 4
@@ -395,14 +402,19 @@ Four mutations of the harness, to find out what that gate is worth:
 | --- | --- |
 | drop the `If-Range` header from one asserted case | **caught**: `curl sent no If-Range value`, and the count drops to 4 |
 | send no `If-Range` argument at all on a matching case | **caught**: same, count drops to 1 |
-| delete one of the two date-honoured cases | **SURVIVES**: the branch is still reached, so the gate is still telling the truth |
+| delete one of the two date-honoured cases | **caught** since the counts became exact; it survived the non-zero gate |
 | delete both, emptying that branch | **caught**: `ifrange: all four branches were reached`, date honoured 0 |
 
-The survivor is the gate being exactly as strong as its claim and no
-stronger. It says a branch was reached, so it fires when a branch is emptied
-and not when an assertion is removed from a branch that still has one. An
-exact count would catch that and would go red every time an assertion is
-added, which is a worse trade.
+The third row survived for as long as the requirement was "all four
+non-zero", which against 2/5/2/4 is nine assertions of slack: each branch
+could lose everything but one case and the gate would still report that all
+four branches were reached. Measured: delete one of the five tag-ignored
+cases and the non-zero gate prints `ok`, while the exact counts print `want
+2 5 2 4, got 2 4 2 4`. The README used to argue that an exact count was the
+worse trade because it goes red when an assertion is added. It does, and
+that is the same trade the stub gate's ceiling of 86 already makes: moving
+the figure is the deliberate edit, and nothing else notices that the figure
+moved.
 
 #### Mutation testing of If-Range
 
