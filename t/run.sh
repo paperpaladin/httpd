@@ -582,7 +582,23 @@ fi
 # the speed. /proc/PID/io counts bytes and read(2) calls for the live process,
 # so serving a 10MB file once has to move about 10MB through about 160 reads
 # of the 64KB buffer, and not 20MB through 320.
+#
+# The bounds are one buffer wide, not half the file wide. The first version
+# allowed anything under one and a half times the file size, which is 5MB of
+# slack around a quantity that is deterministic: five downloads measured
+# 10,485,846 bytes in 162 read calls four times and 10,489,150 in 164 once,
+# the excess being the request itself. So a pump that reads one extra 64KB
+# chunk per response -- a tenth of a per cent of the file, and the smallest
+# regression this counter can see at all -- sailed through a band written
+# for a doubling. One refill of slack is the honest width.
+#
+# The read-call count was printed and unread, which is the shape this
+# collection keeps finding: a number that looks like a result and is
+# decoration. It is a bound now. 160 refills is the file over the 64KB
+# buffer, and the rest is the request and the EOF read.
 _io="/proc/$SRV/io"
+IO_SLACK=65536
+IO_CALLS=176
 if [ -r "$_io" ]; then
 	_r0=$(sed -n 's/^rchar: *//p' "$_io")
 	_s0=$(sed -n 's/^syscr: *//p' "$_io")
@@ -590,14 +606,17 @@ if [ -r "$_io" ]; then
 	_r1=$(sed -n 's/^rchar: *//p' "$_io")
 	_s1=$(sed -n 's/^syscr: *//p' "$_io")
 	_dr=$((_r1 - _r0)); _ds=$((_s1 - _s0))
-	printf 'big: 10MB cost %s bytes read in %s read calls (want %s in ~160)\n' \
-	       "$_dr" "$_ds" "$BIGSZ"
+	printf 'big: 10MB cost %s bytes read in %s read calls (want %s in <= %s)\n' \
+	       "$_dr" "$_ds" "$BIGSZ" "$IO_CALLS"
 	if [ "$_dr" -lt "$BIGSZ" ]; then
 		bad 'big: read once, not twice' \
 		    "$_dr bytes read for a $BIGSZ file: it cannot have been served"
-	elif [ "$_dr" -ge $((BIGSZ + BIGSZ / 2)) ]; then
+	elif [ "$_dr" -gt $((BIGSZ + IO_SLACK)) ]; then
 		bad 'big: read once, not twice' \
-		    "$_dr bytes read to serve $BIGSZ, so the file was read more than once"
+		    "$_dr bytes read to serve $BIGSZ, more than one 64KB refill over"
+	elif [ "$_ds" -gt "$IO_CALLS" ]; then
+		bad 'big: read once, not twice' \
+		    "$_ds read calls to serve $BIGSZ, ceiling is $IO_CALLS"
 	else
 		ok 'big: read once, not twice'
 	fi

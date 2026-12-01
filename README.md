@@ -493,6 +493,17 @@ the section above says plainly, so it is not among them:
 | python3 `http.client` | status and one field per request, 22 of them | a second client, parsing the status line and the field section itself, sharing no code with curl |
 | `t/raw.py` | malformed requests | **ours**, and therefore the weakest, see below |
 
+The `/proc/PID/io` row had the same slack as the stub floor. It allowed
+anything under one and a half times the file size, which is 5MB of room
+around a figure that does not move: five downloads measured 10,485,846 bytes
+in 162 read calls four times and 10,489,150 in 164 once, the excess being
+the request. So the band was written for the doubling it had already caught
+and absorbed everything smaller. Planting one extra 64KB `pread` per
+response, the smallest regression the counter can see, the old band printed
+`ok  big: read once, not twice` at 10,551,382 bytes. The bounds are one
+refill wide now, and the read-call count, which was printed and read by
+nothing, is a ceiling of 176 rather than decoration.
+
 ### What the second client can and cannot see
 
 python3's `http.client` fetches the URL curl has just fetched and both report
