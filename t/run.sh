@@ -648,16 +648,49 @@ tctype() {
 	else bad "ctype: $1" "want [$3], got [$_g]"; fi
 }
 
-tctype '.html'        /a.html        text/html
+# Every entry in the table, from a list written down here.
+#
+# The nine rows below were the whole of this section and the table has
+# fifteen entries, so htm, xml, jpg, jpeg, ico and wasm reached no assertion
+# at all: six sixths of the lookup, including the two that share a type with
+# a neighbour and the one whose type nobody can spell from memory. A rule
+# about a table belongs at the level of its entries.
+#
+# The list is ours, which is the whole point: deriving it from httpd's own
+# output would make a server answering application/octet-stream to
+# everything require nothing. What does keep it honest about the table's
+# size is the count beside it, checked against the source, so an entry added
+# to httpd.c without a line here is not silently uncovered.
+# One word per entry so the loop runs in this shell: a `... | while read`
+# pipeline is a subshell, and every ok() in it would increment a copy of
+# `pass` that is thrown away at the closing `done`.
+CTYPE_TAB='html:text/html htm:text/html txt:text/plain css:text/css
+	js:text/javascript json:application/json xml:application/xml
+	pdf:application/pdf png:image/png gif:image/gif jpg:image/jpeg
+	jpeg:image/jpeg svg:image/svg+xml ico:image/vnd.microsoft.icon
+	wasm:application/wasm'
+CTYPE_N=15
+
+_n=0
+for _p in $CTYPE_TAB; do _n=$((_n + 1)); done
+_src=$(sed -n '/const char \*ext, \*type; } tab\[\]/,/^	};$/p' \
+       "$ROOT/httpd.c" | grep -o '{ "' | wc -l)
+if [ "$_n" = "$CTYPE_N" ] && [ "$_src" = "$CTYPE_N" ]; then
+	ok "ctype: the table has $CTYPE_N entries and this file names all of them"
+else
+	bad "ctype: the table has $CTYPE_N entries and this file names all of them" \
+	    "this file names $_n, httpd.c holds $_src, expected $CTYPE_N"
+fi
+
+for _p in $CTYPE_TAB; do
+	_e=${_p%%:*}
+	printf 'x\n' >"$R/tab.$_e"
+	tctype ".$_e" "/tab.$_e" "${_p#*:}"
+done
+
+# The rows the table loop does not cover: a case variant, the two fallbacks,
+# a directory, and an extension that is not in the table.
 tctype '.HTML (case)' /a.HTML        text/html
-tctype '.txt'         /ok.txt        text/plain
-tctype '.css'         /a.css         text/css
-tctype '.js'          /a.js          text/javascript
-tctype '.json'        /a.json        application/json
-tctype '.png'         /a.png         image/png
-tctype '.gif'         /a.gif         image/gif
-tctype '.svg'         /a.svg         image/svg+xml
-tctype '.pdf'         /a.pdf         application/pdf
 tctype 'unknown ext'  /a.unknownext  application/octet-stream
 tctype 'no extension' /noextension   application/octet-stream
 tctype 'dir -> index'  /sub/         text/html
@@ -2000,7 +2033,7 @@ else bad 'server: still running' "it died; stderr: $(cat "$TD/log")"; fi
 # This is a floor and not an equality, so the loris section failing to start
 # its second server -- 1 assertion where there are otherwise 9 -- is reported
 # once by the assertion that noticed, not twice.
-TOTAL=321
+TOTAL=328
 _tot=$((pass + fail + skip))
 printf '\nsuite: %d assertions ran, this file holds %d\n' "$_tot" "$TOTAL"
 if [ "$_tot" -lt "$TOTAL" ]; then

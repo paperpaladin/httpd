@@ -412,7 +412,7 @@ four branches were reached. Measured: delete one of the five tag-ignored
 cases and the non-zero gate prints `ok`, while the exact counts print `want
 2 5 2 4, got 2 4 2 4`. The README used to argue that an exact count was the
 worse trade because it goes red when an assertion is added. It does, and
-that is the same trade the stub gate's ceiling of 86 already makes: moving
+that is the same trade the stub gate's ceiling of 87 already makes: moving
 the figure is the deliberate edit, and nothing else notices that the figure
 moved.
 
@@ -519,8 +519,8 @@ to say so, so where it ends is the client's decision.
 
 Two mutations are caught by these assertions and by nothing else in the
 suite, both of them a field sent twice. `Accept-Ranges: bytes` emitted twice
-fails `client: Accept-Ranges` alone, 320 passed and 1 failed. `ETag` emitted
-twice on the 304 fails `client: a 304 by tag` and `client: a 304 by date`, 319
+fails `client: Accept-Ranges` alone, 327 passed and 1 failed. `ETag` emitted
+twice on the 304 fails `client: a 304 by tag` and `client: a 304 by date`, 326
 passed and 2 failed. curl's saved header block has two lines and
 http.client's `getheader` returns them joined with a comma; every other
 assertion in the file greps for a line that is still there.
@@ -552,7 +552,7 @@ it had to open, so "two URLs, one connection" is a statement about the socket
 that no status code can make.
 
 An oracle that says nothing is not an oracle that agrees. Run with `curl`
-replaced by a stand-in that prints nothing and exits 0, the suite reports 235
+replaced by a stand-in that prints nothing and exits 0, the suite reports 241
 failures, which is what it should do, and one assertion was green inside that
 run: `head: headers identical to GET` diffed the two saved header blocks, and
 two empty files diff clean. It now requires a 200 status line in each block
@@ -560,7 +560,7 @@ before it will compare them, and goes red under the stand-in.
 
 That run is a target rather than a measurement someone made once. `make test`
 ends with `make test-stub`, which runs the whole of `t/run.sh` again with the
-stand-in on `PATH` and requires the result to be red and at least 235
+stand-in on `PATH` and requires the result to be red and at least 241
 assertions to have failed, printing the number it got beside the floor. Both
 of its branches have been watched to fire: `STUB_FLOOR=250` for the floor,
 and a stand-in that is the real curl for the other one, which makes the suite
@@ -570,15 +570,15 @@ That floor was 150 for as long as the run produced 235, which is 84
 curl-driven assertions of slack. Measured: delete every `tctype` and
 `tstatus` line, 70 assertions, lower `TOTAL` to match, and the gate prints
 `ok  stub: 165 of this suite's assertions are curl comparisons` and `make
-test` is green. 235 is the figure the run produces and it is the floor now.
+test` is green. The floor is the figure the run produces now, 241.
 Growth in the curl-driven set raises the red count and passes; growth in the
 set that needs no curl hits the exact ceiling below instead.
 
-### How many of the 321 are curl comparisons
+### How many of the 328 are curl comparisons
 
-235. The stand-in run is the measurement: an assertion that goes red when
+241. The stand-in run is the measurement: an assertion that goes red when
 curl says nothing had curl for an oracle, and one that stays green did not.
-86 stay green, and that number is now a ceiling in the Makefile rather than a
+87 stay green, and that number is now a ceiling in the Makefile rather than a
 figure nobody read:
 
 | What survives a curl that says nothing | How many |
@@ -590,12 +590,13 @@ figure nobody read:
 | `conc:`, five aborted transfers and `/proc/PID/status` for SIGPIPE | 2 |
 | `ifrange:`, a `cmp(1)` of a partial file curl was required not to touch | 1 |
 | `stderr:` and `server:`, the two servers' logs and `kill -0` | 2 |
+| `ctype:`, the entry count of the MIME table against `httpd.c` | 1 |
 
 None of those is vacuous, but nothing was stopping the number from growing.
 The gate fails if it does, and it lists what survived so the new one can be
 named. Watched with a planted assertion of exactly the audited shape, two
 `sed` lookups of a field that is in no response compared to each other: the
-run reports 87 against a ceiling of 86 and prints `bogus: two absences agree`
+run reports 88 against a ceiling of 87 and prints `bogus: two absences agree`
 in the list.
 
 ### A skip that fired on the server, not on the oracle
@@ -611,8 +612,8 @@ in which they did not run.
 
 curl exits 2 and prints the name of an option it does not know, so that is
 what the skip asks about now. Both branches were watched: with a stand-in
-that rejects only `--etag-save` and execs the real curl otherwise, the run is 319
-passed and 2 skipped and the total is still 321; with the stand-in that
+that rejects only `--etag-save` and execs the real curl otherwise, the run is 326
+passed and 2 skipped and the total is still 328; with the stand-in that
 says nothing, the two are failures and the run has no skips in it at all.
 
 ### What a clone gets
@@ -623,18 +624,18 @@ seed, and the twelve typed files. Nothing is read from this machine, nothing
 from `$HOME`, and the only path outside the repository that is opened is
 `/proc/PID/status` for the server the suite started a moment earlier.
 Measured, not assumed: a `git clone` into an empty directory, `make`, `make
-test`, 321 passed, 0 failed, 0 skipped, the same figures as here.
+test`, 328 passed, 0 failed, 0 skipped, the same figures as here.
 
-With `file(1)` absent from `PATH` it is 317 passed, 4 skipped, and the four
+With `file(1)` absent from `PATH` it is 324 passed, 4 skipped, and the four
 skips are printed and counted. That is the only oracle whose absence reduces
 the run, and it is one of six.
 
 The arithmetic is now asserted rather than left for a reader to check. The
 suite prints how many assertions it reached and fails if that is fewer than
-the 321 the file holds, because a skip keeps the total and a deleted
-assertion does not. Watched both ways: with `file(1)` hidden the run is 303
-passed and 4 skipped and the total is still 321, and with the four `skipt`
-lines deleted as well it is 317 and red.
+the 328 the file holds, because a skip keeps the total and a deleted
+assertion does not. Watched both ways: with `file(1)` hidden the run is 324
+passed and 4 skipped and the total is still 328, and with the four `skipt`
+lines deleted as well it is 324 and red.
 
 ## What does not work
 
@@ -680,6 +681,16 @@ source naming its upgrade path)
   permit ignoring the `Range` header and answering 200; 416 is the louder
   answer and it is a deliberate deviation.
 - The MIME table is hard-coded, fifteen extensions. Not `/etc/mime.types`.
+  Nine of those fifteen were all the suite checked, so `htm`, `xml`, `jpg`,
+  `jpeg`, `ico` and `wasm` reached no assertion at all: a wrong type on any
+  of them passed 321 of 321. Measured, by writing `image/x-icon` into the
+  `ico` row. Every entry has its own request now, from a list of fifteen
+  written down in `t/run.sh`. That list is ours, deliberately: taking it
+  from httpd's own answers is the tautology this collection keeps finding,
+  where a server replying `application/octet-stream` to everything would
+  require nothing. What it cannot do by itself is notice a sixteenth entry
+  added to `httpd.c` with no line here, so one assertion counts the rows in
+  the table in the source and requires fifteen.
 - The `ETag` is built from the inode, not from the bytes. It is a correct
   strong validator for one copy of one file on one filesystem, and it says
   nothing useful across machines: two servers behind one cache give the same
@@ -716,7 +727,7 @@ source naming its upgrade path)
   that say nothing and then asks for a file through curl. The boundary is
   sharp: with 255 held the next client is answered in 0.00s, with 256 it
   waits 2.01s for the request deadline to reap one of them. A mutant that
-  stops polling the listener and never starts again survives the other 320
+  stops polling the listener and never starts again survives the other 327
   assertions and fails this one.
 - A refusal always closes the connection, including 404 and 405. Those are
   answered before the body drainer has run, so the request's body may still be

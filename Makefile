@@ -37,14 +37,14 @@ test: all
 # could disappear and the gate would still say ok. Measured rather than
 # reasoned about: deleting every `tctype` and `tstatus` line, 70 assertions,
 # and lowering TOTAL to match, the gate printed "ok 165 of this suite's
-# assertions are curl comparisons" and `make test` was green. It is 235 now,
-# which is the figure the run produces, so the only slack left is in the
+# assertions are curl comparisons" and `make test` was green. It is the
+# figure the run produces now, so the only slack left is in the
 # safe direction: a new curl assertion raises the red count and a new one
 # that needs no curl hits the exact ceiling below.
 #
 # Both branches of the gate have been watched to fire, which is why the
 # stand-in's body is a variable. `make test-stub STUB_FLOOR=250` takes the
-# floor branch: "only [235] assertions went red". And
+# floor branch: "only [241] assertions went red". And
 # `make test-stub STUB='exec /usr/bin/curl "$$@"'` makes the stand-in the real
 # curl, so the suite passes and the gate takes its other branch. The absolute
 # path is not optional there: the stand-in is first on PATH, so a bare `curl`
@@ -52,15 +52,15 @@ test: all
 # --max-time can interrupt.
 #
 # The other half of the same run is the number nobody had read: what SURVIVES
-# a curl that says nothing. 86 assertions do, and they are the ones whose
+# a curl that says nothing. 87 assertions do, and they are the ones whose
 # oracle is not curl -- 64 raw.py requests, the loris and pipeline sockets,
 # /proc/PID/status, kill -0 -- so the run is also the measurement of how many
-# of this suite's assertions are curl comparisons. 235 of 321 are. The
+# of this suite's assertions are curl comparisons. 241 of 328 are. The
 # ceiling is exact because the interesting direction is growth: an assertion
 # added tomorrow that passes without curl is either a new raw.py case, which
 # wants the number moved deliberately, or it is vacuous.
-STUB_FLOOR = 235
-STUB_CEIL  = 86
+STUB_FLOOR = 241
+STUB_CEIL  = 87
 STUB = exit 0
 
 test-stub: all
