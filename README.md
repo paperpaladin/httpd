@@ -519,8 +519,8 @@ to say so, so where it ends is the client's decision.
 
 Two mutations are caught by these assertions and by nothing else in the
 suite, both of them a field sent twice. `Accept-Ranges: bytes` emitted twice
-fails `client: Accept-Ranges` alone, 327 passed and 1 failed. `ETag` emitted
-twice on the 304 fails `client: a 304 by tag` and `client: a 304 by date`, 326
+fails `client: Accept-Ranges` alone, 328 passed and 1 failed. `ETag` emitted
+twice on the 304 fails `client: a 304 by tag` and `client: a 304 by date`, 327
 passed and 2 failed. curl's saved header block has two lines and
 http.client's `getheader` returns them joined with a comma; every other
 assertion in the file greps for a line that is still there.
@@ -552,7 +552,7 @@ it had to open, so "two URLs, one connection" is a statement about the socket
 that no status code can make.
 
 An oracle that says nothing is not an oracle that agrees. Run with `curl`
-replaced by a stand-in that prints nothing and exits 0, the suite reports 241
+replaced by a stand-in that prints nothing and exits 0, the suite reports 242
 failures, which is what it should do, and one assertion was green inside that
 run: `head: headers identical to GET` diffed the two saved header blocks, and
 two empty files diff clean. It now requires a 200 status line in each block
@@ -560,7 +560,7 @@ before it will compare them, and goes red under the stand-in.
 
 That run is a target rather than a measurement someone made once. `make test`
 ends with `make test-stub`, which runs the whole of `t/run.sh` again with the
-stand-in on `PATH` and requires the result to be red and at least 241
+stand-in on `PATH` and requires the result to be red and at least 242
 assertions to have failed, printing the number it got beside the floor. Both
 of its branches have been watched to fire: `STUB_FLOOR=250` for the floor,
 and a stand-in that is the real curl for the other one, which makes the suite
@@ -570,13 +570,13 @@ That floor was 150 for as long as the run produced 235, which is 84
 curl-driven assertions of slack. Measured: delete every `tctype` and
 `tstatus` line, 70 assertions, lower `TOTAL` to match, and the gate prints
 `ok  stub: 165 of this suite's assertions are curl comparisons` and `make
-test` is green. The floor is the figure the run produces now, 241.
+test` is green. The floor is the figure the run produces now, 242.
 Growth in the curl-driven set raises the red count and passes; growth in the
 set that needs no curl hits the exact ceiling below instead.
 
-### How many of the 328 are curl comparisons
+### How many of the 329 are curl comparisons
 
-241. The stand-in run is the measurement: an assertion that goes red when
+242. The stand-in run is the measurement: an assertion that goes red when
 curl says nothing had curl for an oracle, and one that stays green did not.
 87 stay green, and that number is now a ceiling in the Makefile rather than a
 figure nobody read:
@@ -621,8 +621,8 @@ in which they did not run.
 
 curl exits 2 and prints the name of an option it does not know, so that is
 what the skip asks about now. Both branches were watched: with a stand-in
-that rejects only `--etag-save` and execs the real curl otherwise, the run is 326
-passed and 2 skipped and the total is still 328; with the stand-in that
+that rejects only `--etag-save` and execs the real curl otherwise, the run is 327
+passed and 2 skipped and the total is still 329; with the stand-in that
 says nothing, the two are failures and the run has no skips in it at all.
 
 ### What a clone gets
@@ -633,18 +633,18 @@ seed, and the twelve typed files. Nothing is read from this machine, nothing
 from `$HOME`, and the only path outside the repository that is opened is
 `/proc/PID/status` for the server the suite started a moment earlier.
 Measured, not assumed: a `git clone` into an empty directory, `make`, `make
-test`, 328 passed, 0 failed, 0 skipped, the same figures as here.
+test`, 329 passed, 0 failed, 0 skipped, the same figures as here.
 
-With `file(1)` absent from `PATH` it is 324 passed, 4 skipped, and the four
+With `file(1)` absent from `PATH` it is 325 passed, 4 skipped, and the four
 skips are printed and counted. That is the only oracle whose absence reduces
 the run, and it is one of six.
 
 The arithmetic is now asserted rather than left for a reader to check. The
 suite prints how many assertions it reached and fails if that is fewer than
-the 328 the file holds, because a skip keeps the total and a deleted
-assertion does not. Watched both ways: with `file(1)` hidden the run is 324
-passed and 4 skipped and the total is still 328, and with the four `skipt`
-lines deleted as well it is 324 and red.
+the 329 the file holds, because a skip keeps the total and a deleted
+assertion does not. Watched both ways: with `file(1)` hidden the run is 325
+passed and 4 skipped and the total is still 329, and with the four `skipt`
+lines deleted as well it is 325 and red.
 
 ## What does not work
 
@@ -729,15 +729,32 @@ source naming its upgrade path)
 - The header section must fit in 8191 bytes (431 otherwise) and the
   request target in 2048 (414). A request body is read and discarded up to
   1MiB, over which it is 413.
-- 256 connections, a compile-time constant. Past that, new connections sit
-  in the listen backlog until a slot frees. The branch that stops polling the
-  listener at that number had never run in a test until `conc: 256 held
-  connections, and the next client is still served`, which opens 256 sockets
-  that say nothing and then asks for a file through curl. The boundary is
-  sharp: with 255 held the next client is answered in 0.00s, with 256 it
-  waits 2.01s for the request deadline to reap one of them. A mutant that
-  stops polling the listener and never starts again survives the other 327
-  assertions and fails this one.
+- 256 connections, a compile-time constant, overridable with `-DMAXCONN`.
+  Past the cap, new connections sit in the listen backlog until a slot
+  frees. The branch that stops polling the listener at that number had never
+  run in a test until the pair of assertions that opens CAP sockets which
+  say nothing and then asks for a file through curl. The boundary is what is
+  asserted, not the service: one short of the cap the next client is
+  answered in 0ms, at the cap it waits about two seconds for the request
+  deadline to reap one, and the threshold between them is 500ms. A mutant
+  that stops polling the listener and never starts again survives the other
+  327 assertions and fails these.
+
+  `make test-maxconn` builds at `-DMAXCONN=8` and runs the whole suite
+  there, which is how the accept queue filling and the listener coming back
+  are reached without 256 sockets. The suite is told the cap through
+  `HTTPD_MAXCONN` rather than asking the server, because a server answering
+  1 would then be required to accept one connection. Two numbers come off
+  it: how many sockets fill the slots, and how many clients the concurrency
+  section runs at once. The second is why this needed the constant to be
+  overridable before it could be green: 100 parallel clients against a cap
+  of 4 was 2 failures in which 56 of them were in SYN backoff behind a full
+  accept queue, which is the cap working. 328 passed 0 failed at a cap of 4
+  and at a cap of 8, both measured. Watched red by telling the suite 256
+  against the eight-slot build, 3 failures, and by telling it 8 against the
+  256-slot build, which is the `-DMAXCONN` doing nothing: 1 failure, the
+  assertion that the client at the cap has to wait. Without that one the
+  low-cap target would have passed with its own build flag ignored.
 - A refusal always closes the connection, including 404 and 405. Those are
   answered before the body drainer has run, so the request's body may still be
   in the socket and keeping the connection open would mean reading it as the
@@ -812,7 +829,7 @@ still answers a normal request and one dripped at 5ms per byte.
 
 ```
 httpd.c      the server, one file
-Makefile     build, test, test-stub, test-asan, clean
+Makefile     build, test, test-stub, test-maxconn, test-asan, clean
 t/run.sh     the suite; prints "N passed, M failed, K skipped"
 t/raw.py     a deliberately incorrect HTTP client, for requests curl will not send
 t/tmp/       scratch: document root, the 10MB fixture, the secret file. Not committed.

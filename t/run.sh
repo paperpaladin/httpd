@@ -19,6 +19,22 @@ HTTPD="${1:-$ROOT/httpd}"
 TD="$ROOT/t/tmp"             # scratch, under our own repo, never /tmp
 MT=10                        # --max-time for every curl, seconds
 
+# The connection cap the binary under test was built with. It is told to the
+# suite rather than asked of the server, because a server that answered 1
+# would then be required to accept 1 connection and the assertion would mean
+# nothing. Two numbers come off it: how many sockets it takes to fill every
+# slot, and how many clients the concurrency section may run at once.
+#
+# At the default 256 nothing changes. At 8, which is what `make test-maxconn`
+# builds, the parallel sections run 7 clients instead of 100: 100 clients
+# against a cap of 4 was 318 passed and 2 failed, and the two failures were
+# 56 of them sitting in SYN backoff behind a full accept queue, which is the
+# cap doing its job and not a defect. A client that cannot be accepted is
+# not evidence about anything this suite asserts.
+CAP=${HTTPD_MAXCONN:-256}
+NCLI=100
+[ "$CAP" -le "$NCLI" ] && NCLI=$((CAP - 1))
+
 pass=0; fail=0; skip=0
 
 ok()    { pass=$((pass + 1)); printf 'ok    %s\n' "$1"; }
@@ -1731,40 +1747,41 @@ rawcount 'body is not a request' 1 \
 # are visible in a single request's status code: the question is whether the
 # server is still there afterwards.
 # ---------------------------------------------------------------------------
-# 100 simultaneous connections through curl --parallel. Each transfer gets
-# its own -o line in the config file, and the assertion counts the 200s --
-# "curl exited 0" would also be true if it had run them one at a time.
+# NCLI simultaneous connections through curl --parallel, 100 at the default
+# cap. Each transfer gets its own -o line in the config file, and the
+# assertion counts the 200s -- "curl exited 0" would also be true if it had
+# run them one at a time.
 : >"$TD/par.cfg"
 i=0
-while [ "$i" -lt 100 ]; do
+while [ "$i" -lt "$NCLI" ]; do
 	printf 'url = "%s/big.bin"\noutput = "%s"\nrange = "0-4095"\n' \
 	       "$U" "$TD/par.$i" >>"$TD/par.cfg"
 	i=$((i + 1))
 done
-curl --http1.1 -sS --max-time 60 --parallel --parallel-max 100 \
+curl --http1.1 -sS --max-time 60 --parallel --parallel-max "$NCLI" \
      -K "$TD/par.cfg" -w '%{http_code}\n' >"$TD/par.out" 2>"$TD/par.err"
 _n=$(grep -c '^206$' "$TD/par.out")
-if [ "$_n" = 100 ]; then ok 'conc: 100 parallel transfers all 206'
-else bad 'conc: 100 parallel transfers all 206' \
-         "only $_n of 100 were 206" "$(head -3 "$TD/par.err")"; fi
+if [ "$_n" = "$NCLI" ]; then ok "conc: $NCLI parallel transfers all 206"
+else bad "conc: $NCLI parallel transfers all 206" \
+         "only $_n of $NCLI were 206" "$(head -3 "$TD/par.err")"; fi
 # ... and every one of them got the right 4096 bytes.
 head -c 4096 "$BIG" >"$TD/par.want"
 _bad=0
 i=0
-while [ "$i" -lt 100 ]; do
+while [ "$i" -lt "$NCLI" ]; do
 	cmp -s "$TD/par.want" "$TD/par.$i" || _bad=$((_bad + 1))
 	i=$((i + 1))
 done
-if [ "$_bad" = 0 ]; then ok 'conc: all 100 bodies byte-identical'
-else bad 'conc: all 100 bodies byte-identical' "$_bad of 100 differed"; fi
+if [ "$_bad" = 0 ]; then ok "conc: all $NCLI bodies byte-identical"
+else bad "conc: all $NCLI bodies byte-identical" "$_bad of $NCLI differed"; fi
 
-# 100 connections held open at once, each doing two keep-alive requests, as
-# background curls rather than one parallel curl -- a different shape of
-# concurrency, and the one that fills the poll(2) array from 100 separate
-# processes.
+# The same count of connections held open at once, each doing two keep-alive
+# requests, as background curls rather than one parallel curl -- a different
+# shape of concurrency, and the one that fills the poll(2) array from that
+# many separate processes.
 i=0
 BGPIDS=
-while [ "$i" -lt 100 ]; do
+while [ "$i" -lt "$NCLI" ]; do
 	curl --http1.1 -sS --max-time 30 -o /dev/null "$U/ok.txt" \
 	     -o /dev/null "$U/a.css" -w '%{num_connects}' \
 	     >"$TD/bg.$i" 2>&1 &
@@ -1781,13 +1798,13 @@ for _p in $BGPIDS; do wait "$_p"; done
 # and the count is always 0.
 _reuse=0
 i=0
-while [ "$i" -lt 100 ]; do
+while [ "$i" -lt "$NCLI" ]; do
 	[ "$(cat "$TD/bg.$i")" = 10 ] && _reuse=$((_reuse + 1))
 	i=$((i + 1))
 done
-if [ "$_reuse" = 100 ]; then ok 'conc: 100 background curls, all reused'
-else bad 'conc: 100 background curls, all reused' \
-         "$_reuse of 100 reported num_connects 10" "$(cat "$TD/bg".0)"; fi
+if [ "$_reuse" = "$NCLI" ]; then ok "conc: $NCLI background curls, all reused"
+else bad "conc: $NCLI background curls, all reused" \
+         "$_reuse of $NCLI reported num_connects 10" "$(cat "$TD/bg".0)"; fi
 
 # A client that walks away in the middle of a 10MB response. raw.py --abort
 # reads 100 bytes and then closes with SO_LINGER 0, so the kernel sends RST
@@ -1939,37 +1956,70 @@ else
 	else bad 'loris: silent connection reaped' \
 	         "raw.py exit $_rc, output [$(cat "$TD/raw2")]"; fi
 
-	# The connection cap. MAXCONN is 256 and the machine never gets near
-	# it, so the branch that stops polling the listener at nconn ==
-	# MAXCONN has never run in a test. 256 sockets that connect and then
-	# say nothing fill every slot; the client after them can only be
-	# accepted once the deadline has reaped one, which on this server is
-	# a second away. A listener that stopped polling and did not start
-	# again leaves that client waiting until --max-time.
-	python3 - "$PORT2" >"$TD/hold" 2>&1 <<'PYHOLD' &
+	# The connection cap. At the default MAXCONN of 256 the machine never
+	# gets near it, so the branch that stops polling the listener at
+	# nconn == MAXCONN had never run in a test. CAP sockets that connect
+	# and then say nothing fill every slot; the client after them can
+	# only be accepted once the deadline has reaped one, which on this
+	# server is a second away. A listener that stopped polling and did
+	# not start again leaves that client waiting until --max-time.
+	#
+	# CAP comes from the environment, so `make test-maxconn` reaches the
+	# same branch from a build with eight slots instead of 256.
+	#
+	# Done twice, at CAP and at CAP - 1, because "the next client is
+	# served" is true of both and says nothing about the cap. What
+	# distinguishes them is how long that client waits: one slot short of
+	# the cap it is accepted at once, and at the cap it cannot be
+	# accepted until the deadline reaps one, which on this -t 1 server is
+	# a second away. Without the pair, telling the suite a cap of 8
+	# against a 256-slot binary passed, so `make test-maxconn` would have
+	# stayed green with its own -DMAXCONN doing nothing. Measured: 0.00s
+	# at CAP - 1 and 1.01s at CAP, against a threshold of 0.5s.
+	#
+	# hold_and_time N -> $_st, $_ms (curl's time_total in milliseconds)
+	hold_and_time() {
+		python3 - "$PORT2" "$1" >"$TD/hold" 2>&1 <<'PYHOLD' &
 import socket, sys, time
 port = int(sys.argv[1])
 held = [socket.create_connection(("127.0.0.1", port), timeout=5)
-        for _ in range(256)]
+        for _ in range(int(sys.argv[2]))]
 print("ready")
 sys.stdout.flush()
 time.sleep(30)
 PYHOLD
-	HOLD=$!
-	i=0
-	while [ "$i" -lt 100 ]; do
-		grep -q ready "$TD/hold" 2>/dev/null && break
-		sleep 0.05; i=$((i + 1))
-	done
-	_st=$(curl --http1.1 -sS --max-time "$MT" -o "$TD/b" \
-	           -w '%{http_code}' "http://127.0.0.1:$PORT2/ok.txt" \
-	           2>"$TD/curlerr") || _st="curl-exit-$?"
-	kill "$HOLD" 2>/dev/null; wait "$HOLD" 2>/dev/null
-	if [ "$_st" = 200 ] && [ "$(cat "$TD/b")" = 'plain text ok' ]; then
-		ok 'conc: 256 held connections, and the next client is still served'
+		HOLD=$!
+		i=0
+		while [ "$i" -lt 100 ]; do
+			grep -q ready "$TD/hold" 2>/dev/null && break
+			sleep 0.05; i=$((i + 1))
+		done
+		_w=$(curl --http1.1 -sS --max-time "$MT" -o "$TD/b" \
+		          -w '%{http_code} %{time_total}' \
+		          "http://127.0.0.1:$PORT2/ok.txt" 2>"$TD/curlerr") \
+			|| _w="curl-exit-$? 0"
+		kill "$HOLD" 2>/dev/null; wait "$HOLD" 2>/dev/null
+		_st=${_w% *}
+		_ms=$(python3 -c "print(int(float('${_w##* }') * 1000))")
+	}
+
+	hold_and_time $((CAP - 1))
+	if [ "$_st" = 200 ] && [ "$(cat "$TD/b")" = 'plain text ok' ] &&
+	   [ "$_ms" -lt 500 ]; then
+		ok "conc: $((CAP - 1)) held, one short of the cap, served in ${_ms}ms"
 	else
-		bad 'conc: 256 held connections, and the next client is still served' \
-		    "status [$_st]" "$(head -c 200 "$TD/hold")" \
+		bad "conc: $((CAP - 1)) held, one short of the cap, served at once" \
+		    "status [$_st] after ${_ms}ms" "$(head -c 200 "$TD/hold")" \
+		    "$(cat "$TD/curlerr")"
+	fi
+
+	hold_and_time "$CAP"
+	if [ "$_st" = 200 ] && [ "$(cat "$TD/b")" = 'plain text ok' ] &&
+	   [ "$_ms" -ge 500 ]; then
+		ok "conc: $CAP held connections fill the cap, and the next client waits ${_ms}ms and is served"
+	else
+		bad "conc: $CAP held connections fill the cap, and the next client waits and is served" \
+		    "status [$_st] after ${_ms}ms" "$(head -c 200 "$TD/hold")" \
 		    "$(cat "$TD/curlerr")"
 	fi
 
@@ -2033,7 +2083,7 @@ else bad 'server: still running' "it died; stderr: $(cat "$TD/log")"; fi
 # This is a floor and not an equality, so the loris section failing to start
 # its second server -- 1 assertion where there are otherwise 9 -- is reported
 # once by the assertion that noticed, not twice.
-TOTAL=328
+TOTAL=329
 _tot=$((pass + fail + skip))
 printf '\nsuite: %d assertions ran, this file holds %d\n' "$_tot" "$TOTAL"
 if [ "$_tot" -lt "$TOTAL" ]; then

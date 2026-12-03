@@ -437,10 +437,27 @@ existed at that point.
             256 held and it waits 2.01s. A latch that stops polling the
             listener and never starts again passes the other 320 assertions
             and fails this one, so it was an unkillable mutant until now.
-      remains: the lowered-MAXCONN build and `-t 0`. With `-DMAXCONN=4` the
-            suite is 318 passed and 2 failed: 56 of the 100 parallel clients
-            get nothing in 60 seconds, which is the SYN backoff behind a full
-            accept queue rather than a defect, and the two assertions that
-            fail say nothing about the server. A green run at MAXCONN 4 needs
-            the concurrency section to be told what the cap is, and the
-            constant needs to be overridable at build time, which it is not.
+      landed: the lowered-MAXCONN build, 328 -> 329. `MAXCONN` is now
+            `#ifndef`-guarded, the suite takes the cap from `HTTPD_MAXCONN`,
+            and `make test-maxconn` builds at `-DMAXCONN=8` and runs the
+            whole of `t/run.sh` there as part of `make test`. Two numbers
+            come off the cap: how many sockets fill the slots, and how many
+            clients the concurrency section runs at once. The second was the
+            blocker: 100 parallel clients against a cap of 4 was 2 failures
+            in which 56 of them were in SYN backoff behind a full accept
+            queue, which is the cap working and not a defect. Green at 4 and
+            at 8, both measured.
+            The held-connection assertion became two, because "the next
+            client is still served" is true one slot short of the cap as
+            well and so says nothing about the cap. What distinguishes them
+            is the wait: 0ms one short, about two seconds at the cap while
+            the deadline reaps one, threshold 500ms. That pair is what
+            stops the new target passing with its own `-DMAXCONN` ignored:
+            telling the suite 8 against the 256-slot build fails exactly
+            that one assertion, and before the pair existed it passed.
+      remains: `-t 0`. Running the whole suite at it is not a meaningful
+            run -- every connection is reaped as soon as a second of wall
+            clock passes, so the keep-alive and 10MB assertions would fail
+            for reasons that are the flag working. What is worth having is
+            one assertion that `-t 0` reaps immediately, next to the `-t 1`
+            and `-t 5` ones that exist.

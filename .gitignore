@@ -1,6 +1,7 @@
 # build outputs
 /httpd
 /httpd-san
+/httpd-low
 
 # test scratch (document root, the 10MB fixture, the server's log)
 t/tmp/

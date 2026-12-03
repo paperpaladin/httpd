@@ -23,7 +23,15 @@
 #include <time.h>
 #include <unistd.h>
 
+/*
+ * MAXCONN is overridable at build time so the cap can be reached on a
+ * machine that will never open 256 sockets at once. The branch that stops
+ * polling the listener at nconn == MAXCONN is the one this is for, and
+ * `make test-maxconn` builds at 8 and runs the whole suite there.
+ */
+#ifndef MAXCONN
 #define MAXCONN   256     /* poll(2) slots for clients, plus the listener */
+#endif
 #define INBUF     8192    /* header section limit; also the read buffer */
 #define OUTBUF    65536
 #define MAXTARGET 2048

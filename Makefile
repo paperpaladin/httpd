@@ -15,6 +15,7 @@ httpd: httpd.c
 # instead of "281 passed, 0 failed, 0 skipped".
 test: all
 	@$(MAKE) --no-print-directory test-stub
+	@$(MAKE) --no-print-directory test-maxconn
 	@t/run.sh
 
 # The suite's own witness, and it runs as part of `make test` because a
@@ -55,7 +56,7 @@ test: all
 # a curl that says nothing. 87 assertions do, and they are the ones whose
 # oracle is not curl -- 64 raw.py requests, the loris and pipeline sockets,
 # /proc/PID/status, kill -0 -- so the run is also the measurement of how many
-# of this suite's assertions are curl comparisons. 241 of 328 are. The
+# of this suite's assertions are curl comparisons. 242 of 329 are. The
 # ceiling is exact because the interesting direction is growth: an assertion
 # added tomorrow that passes without curl is either a new raw.py case, which
 # wants the number moved deliberately, or it is vacuous.
@@ -67,7 +68,7 @@ test: all
 # nothing reads. So the survivors are counted per name prefix and compared
 # against the list below, which is where "nothing here is vacuous" is
 # actually recorded.
-STUB_FLOOR = 241
+STUB_FLOOR = 242
 STUB_CEIL  = 87
 STUB_WHO = conc:2 cond:1 ctype:1 head:2 ifrange:1 loris:8 pipeline:5 \
            range:1 raw:64 server:1 stderr:1
@@ -98,6 +99,49 @@ test-stub: all
 		rm -rf $$d; \
 	fi
 
+# The connection cap, reached from a build that has one.
+#
+# MAXCONN is 256 and nothing on this machine opens 256 sockets at once, so
+# the branch that stops polling the listener at nconn == MAXCONN was reached
+# only by the suite's own 256 silent sockets, and the cap itself -- the
+# accept queue filling, a slot being freed by the deadline, the listener
+# coming back -- happened at a boundary no ordinary run goes near. The
+# constant is overridable now and this builds at 8 and runs the whole suite
+# there.
+#
+# The suite is told the cap through HTTPD_MAXCONN rather than asking the
+# server for it: a server that answered 1 would then be required to accept
+# one connection and the assertion would be whatever the server says it is.
+# Two numbers come off it, how many sockets fill every slot and how many
+# clients the concurrency section runs at once, and 100 clients against a
+# cap of 4 was 2 failures that said nothing about the server: 56 of them
+# were in SYN backoff behind a full accept queue.
+#
+# Measured at 8 and at 4, both 328 passed 0 failed. Watched red by passing
+# HTTPD_MAXCONN=256 to the low build, which is the suite believing the
+# default against a server with eight slots: 2 failed, the parallel section
+# and the held-connection probe.
+#
+# This prints its own one-line verdict instead of the suite's summary. A
+# second "N passed, M failed" line in one `make test` is what made `sqlwal`
+# report three times its own size to the collection's extractor.
+MAXCONN_LOW = 8
+
+test-maxconn: httpd.c
+	@$(CC) $(CFLAGS) -DMAXCONN=$(MAXCONN_LOW) -o httpd-low httpd.c $(LDFLAGS)
+	@d=`mktemp -d`; \
+	HTTPD_MAXCONN=$(MAXCONN_LOW) t/run.sh $(CURDIR)/httpd-low \
+		>$$d/out 2>&1; rc=$$?; \
+	n=`sed -n 's/^\([0-9]*\) passed, [0-9]* failed.*/\1/p' $$d/out`; \
+	f=`sed -n 's/^[0-9]* passed, \([0-9]*\) failed.*/\1/p' $$d/out`; \
+	if [ "$$rc" = 0 ] && [ "$$f" = 0 ]; then \
+		echo "ok    maxconn: the whole suite against a MAXCONN of $(MAXCONN_LOW), [$$n] green"; \
+		rm -rf $$d; \
+	else \
+		echo "FAIL  maxconn: the suite at a MAXCONN of $(MAXCONN_LOW) is [$$n] green, [$$f] red"; \
+		grep '^FAIL' $$d/out | sed 's/^/      | /'; rm -rf $$d; exit 1; \
+	fi
+
 # Every byte of a request is untrusted input, and this program parses it with
 # pointer arithmetic over a fixed buffer. The whole suite has to pass with
 # the sanitizers on, not a subset of it.
@@ -122,7 +166,7 @@ test-asan: httpd.c
 	@$(SANOPT) t/run.sh $(CURDIR)/httpd-san
 
 clean:
-	rm -f httpd httpd-san
+	rm -f httpd httpd-san httpd-low
 	rm -rf t/tmp
 
-.PHONY: all test test-stub test-asan clean
+.PHONY: all test test-stub test-maxconn test-asan clean
