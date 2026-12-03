@@ -59,8 +59,18 @@ test: all
 # ceiling is exact because the interesting direction is growth: an assertion
 # added tomorrow that passes without curl is either a new raw.py case, which
 # wants the number moved deliberately, or it is vacuous.
+#
+# The ceiling is a total, and what the README claims is a composition: 64
+# raw.py requests, 8 loris, 5 pipeline, and so on down to one each. A total
+# cannot report a swap. One assertion losing its curl and another gaining
+# one leaves 87 either way, and the README's table of who survives is prose
+# nothing reads. So the survivors are counted per name prefix and compared
+# against the list below, which is where "nothing here is vacuous" is
+# actually recorded.
 STUB_FLOOR = 241
 STUB_CEIL  = 87
+STUB_WHO = conc:2 cond:1 ctype:1 head:2 ifrange:1 loris:8 pipeline:5 \
+           range:1 raw:64 server:1 stderr:1
 STUB = exit 0
 
 test-stub: all
@@ -69,6 +79,8 @@ test-stub: all
 	PATH="$$d:$$PATH" t/run.sh >$$d/out 2>&1; rc=$$?; \
 	n=`sed -n 's/^[0-9]* passed, \([0-9]*\) failed.*/\1/p' $$d/out`; \
 	g=`sed -n 's/^\([0-9]*\) passed, .*/\1/p' $$d/out`; \
+	w=`grep '^ok ' $$d/out | sed 's/^ok  *//; s/:.*//' | LC_ALL=C sort | uniq -c \
+	   | awk '{printf "%s:%s ", $$2, $$1}' | sed 's/ $$//'`; \
 	if [ "$$rc" = 0 ]; then \
 		echo "FAIL  stub: the suite is green against a curl that says nothing"; \
 		tail -3 $$d/out | sed 's/^/      | /'; rm -rf $$d; exit 1; \
@@ -78,8 +90,11 @@ test-stub: all
 	elif [ -z "$$g" ] || [ "$$g" -gt $(STUB_CEIL) ]; then \
 		echo "FAIL  stub: [$$g] assertions survive a curl that says nothing, ceiling is $(STUB_CEIL)"; \
 		grep '^ok ' $$d/out | sed 's/^/      | /'; rm -rf $$d; exit 1; \
+	elif [ "$$w" != "$(STUB_WHO)" ]; then \
+		echo "FAIL  stub: the survivors are [$$w], this Makefile names [$(STUB_WHO)]"; \
+		grep '^ok ' $$d/out | sed 's/^/      | /'; rm -rf $$d; exit 1; \
 	else \
-		echo "ok    stub: $$n of this suite's assertions are curl comparisons; $$g need no curl (ceiling $(STUB_CEIL))"; \
+		echo "ok    stub: $$n of this suite's assertions are curl comparisons; $$g need no curl, by name: $$w"; \
 		rm -rf $$d; \
 	fi
 

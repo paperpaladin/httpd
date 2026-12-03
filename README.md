@@ -599,6 +599,15 @@ named. Watched with a planted assertion of exactly the audited shape, two
 run reports 88 against a ceiling of 87 and prints `bogus: two absences agree`
 in the list.
 
+The table itself is the claim and the ceiling is only its total, which
+cannot report a swap: one assertion losing its curl while another gains one
+leaves 87 either way. Measured, by rewriting one `raw:` case as a `tstatus`
+and one `tstatus` as a test of the fixture on disk. The survivors became
+`raw:63 root:1`, the total stayed 87, and the gate said `ok`. It compares
+the per-prefix counts against the same list as the table now, so that swap
+prints `the survivors are [... raw:63 root:1 ...], this Makefile names [...
+raw:64 ...]`.
+
 ### A skip that fired on the server, not on the oracle
 
 That run used to end with 2 skips as well, and they were the shape the
