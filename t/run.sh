@@ -2030,6 +2030,67 @@ PYHOLD
 fi
 
 # ---------------------------------------------------------------------------
+# 15b. -t 0
+#
+# The smallest deadline the option can carry, and it is not "no timeout".
+# The reap test is `now - rstart > idle_timeout` against a time_t of whole
+# seconds, so at 0 a request has until the end of the second it arrived in,
+# and a connection that says nothing is closed at the first poll tick after
+# that second ends.
+#
+# Three mutants, all of them in how -t 0 is read, and one survives.
+# Treating 0 as "no timeout", which is the convention plenty of servers
+# use, fails the second assertion and nothing else in the suite: 330 passed,
+# 1 failed. `>=` instead of `>` fails the first, and also the 5ms drip
+# against the -t 1 server, so it had a witness already. Clamping 0 up to 1
+# survives both, and that is the granularity rather than a weak assertion:
+# the deadline is whole seconds against a 1000ms poll tick, so nothing
+# observable from outside separates a deadline of 0 from one of 1.
+#
+# The request is sent just after a second boundary on purpose. A request
+# issued at .997 of a second really does get a few milliseconds of deadline
+# and would really be reaped, which is the server behaving as written and a
+# flake in a test that did not ask for it.
+# ---------------------------------------------------------------------------
+"$HTTPD" -r "$R" -t 0 >"$TD/port3" 2>"$TD/log3" &
+SRV3=$!
+trap 'kill "$SRV" "$SRV2" "$SRV3" 2>/dev/null
+      wait "$SRV" "$SRV2" "$SRV3" 2>/dev/null' EXIT INT TERM
+PORT3=
+i=0
+while [ "$i" -lt 100 ]; do
+	PORT3=$(sed -n 's/^listening [0-9.]*:\([0-9][0-9]*\)$/\1/p' "$TD/port3")
+	[ -n "$PORT3" ] && break
+	sleep 0.05
+	i=$((i + 1))
+done
+if [ -z "$PORT3" ]; then
+	bad 'zero: a -t 0 server started' "$(cat "$TD/log3")"
+	bad 'zero: a silent connection is reaped' 'no server'
+else
+	# Just past a second boundary, so the whole second is available.
+	python3 -c 'import time; time.sleep(1.02 - time.time() % 1.0)'
+	_st=$(curl --http1.1 -sS --max-time "$MT" -o "$TD/b" \
+	           -w '%{http_code}' "http://127.0.0.1:$PORT3/ok.txt" \
+	           2>"$TD/curlerr") || _st="curl-exit-$?"
+	if [ "$_st" = 200 ] && [ "$(cat "$TD/b")" = 'plain text ok' ]; then
+		ok 'zero: at -t 0 a request inside its own second is answered'
+	else
+		bad 'zero: at -t 0 a request inside its own second is answered' \
+		    "status [$_st]" "$(cat "$TD/curlerr")"
+	fi
+	# ... and a connection that says nothing at all is closed at the
+	# first tick after that second, which is sooner than the -t 1 server
+	# four assertions above manages.
+	printf '' | python3 "$ROOT/t/raw.py" "$PORT3" --keep --timeout 3 \
+		>"$TD/raw3" 2>&1
+	_rc=$?
+	if [ "$_rc" = 3 ]; then ok 'zero: at -t 0 a silent connection is reaped'
+	else bad 'zero: at -t 0 a silent connection is reaped' \
+	         "raw.py exit $_rc, output [$(cat "$TD/raw3")]"; fi
+fi
+
+# ---------------------------------------------------------------------------
 # 16. nothing on stderr
 #
 # Under `make test-asan` this is where a sanitizer report lands, and a report
@@ -2038,14 +2099,14 @@ fi
 # reason to say anything.
 # ---------------------------------------------------------------------------
 if grep -qE 'AddressSanitizer|LeakSanitizer|UndefinedBehaviorSanitizer|runtime error|SUMMARY:' \
-         "$TD/log" "$TD/log2" 2>/dev/null; then
+         "$TD/log" "$TD/log2" "$TD/log3" 2>/dev/null; then
 	bad 'stderr: no sanitizer diagnostics' \
-	    "$(grep -hE -m5 'AddressSanitizer|LeakSanitizer|runtime error|SUMMARY:' "$TD/log" "$TD/log2")"
-elif [ -s "$TD/log" ] || [ -s "$TD/log2" ]; then
-	bad 'stderr: both servers stayed quiet' \
-	    "$(head -c 400 "$TD/log")$(head -c 400 "$TD/log2")"
+	    "$(grep -hE -m5 'AddressSanitizer|LeakSanitizer|runtime error|SUMMARY:' "$TD/log" "$TD/log2" "$TD/log3")"
+elif [ -s "$TD/log" ] || [ -s "$TD/log2" ] || [ -s "$TD/log3" ]; then
+	bad 'stderr: all three servers stayed quiet' \
+	    "$(head -c 400 "$TD/log")$(head -c 400 "$TD/log2")$(head -c 400 "$TD/log3")"
 else
-	ok 'stderr: both servers stayed quiet'
+	ok 'stderr: all three servers stayed quiet'
 fi
 
 # ---------------------------------------------------------------------------
@@ -2083,7 +2144,7 @@ else bad 'server: still running' "it died; stderr: $(cat "$TD/log")"; fi
 # This is a floor and not an equality, so the loris section failing to start
 # its second server -- 1 assertion where there are otherwise 9 -- is reported
 # once by the assertion that noticed, not twice.
-TOTAL=329
+TOTAL=331
 _tot=$((pass + fail + skip))
 printf '\nsuite: %d assertions ran, this file holds %d\n' "$_tot" "$TOTAL"
 if [ "$_tot" -lt "$TOTAL" ]; then

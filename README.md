@@ -519,8 +519,8 @@ to say so, so where it ends is the client's decision.
 
 Two mutations are caught by these assertions and by nothing else in the
 suite, both of them a field sent twice. `Accept-Ranges: bytes` emitted twice
-fails `client: Accept-Ranges` alone, 328 passed and 1 failed. `ETag` emitted
-twice on the 304 fails `client: a 304 by tag` and `client: a 304 by date`, 327
+fails `client: Accept-Ranges` alone, 330 passed and 1 failed. `ETag` emitted
+twice on the 304 fails `client: a 304 by tag` and `client: a 304 by date`, 329
 passed and 2 failed. curl's saved header block has two lines and
 http.client's `getheader` returns them joined with a comma; every other
 assertion in the file greps for a line that is still there.
@@ -552,7 +552,7 @@ it had to open, so "two URLs, one connection" is a statement about the socket
 that no status code can make.
 
 An oracle that says nothing is not an oracle that agrees. Run with `curl`
-replaced by a stand-in that prints nothing and exits 0, the suite reports 242
+replaced by a stand-in that prints nothing and exits 0, the suite reports 243
 failures, which is what it should do, and one assertion was green inside that
 run: `head: headers identical to GET` diffed the two saved header blocks, and
 two empty files diff clean. It now requires a 200 status line in each block
@@ -560,7 +560,7 @@ before it will compare them, and goes red under the stand-in.
 
 That run is a target rather than a measurement someone made once. `make test`
 ends with `make test-stub`, which runs the whole of `t/run.sh` again with the
-stand-in on `PATH` and requires the result to be red and at least 242
+stand-in on `PATH` and requires the result to be red and at least 243
 assertions to have failed, printing the number it got beside the floor. Both
 of its branches have been watched to fire: `STUB_FLOOR=250` for the floor,
 and a stand-in that is the real curl for the other one, which makes the suite
@@ -570,15 +570,15 @@ That floor was 150 for as long as the run produced 235, which is 84
 curl-driven assertions of slack. Measured: delete every `tctype` and
 `tstatus` line, 70 assertions, lower `TOTAL` to match, and the gate prints
 `ok  stub: 165 of this suite's assertions are curl comparisons` and `make
-test` is green. The floor is the figure the run produces now, 242.
+test` is green. The floor is the figure the run produces now, 243.
 Growth in the curl-driven set raises the red count and passes; growth in the
 set that needs no curl hits the exact ceiling below instead.
 
-### How many of the 329 are curl comparisons
+### How many of the 331 are curl comparisons
 
-242. The stand-in run is the measurement: an assertion that goes red when
+243. The stand-in run is the measurement: an assertion that goes red when
 curl says nothing had curl for an oracle, and one that stays green did not.
-87 stay green, and that number is now a ceiling in the Makefile rather than a
+88 stay green, and that number is now a ceiling in the Makefile rather than a
 figure nobody read:
 
 | What survives a curl that says nothing | How many |
@@ -589,21 +589,22 @@ figure nobody read:
 | `head:` and `cond:` and `range:`, counting bytes on the wire after a `raw.py` request | 4 |
 | `conc:`, five aborted transfers and `/proc/PID/status` for SIGPIPE | 2 |
 | `ifrange:`, a `cmp(1)` of a partial file curl was required not to touch | 1 |
-| `stderr:` and `server:`, the two servers' logs and `kill -0` | 2 |
+| `stderr:` and `server:`, the three servers' logs and `kill -0` | 2 |
+| `zero:`, a silent connection reaped by a `-t 0` server | 1 |
 | `ctype:`, the entry count of the MIME table against `httpd.c` | 1 |
 
 None of those is vacuous, but nothing was stopping the number from growing.
 The gate fails if it does, and it lists what survived so the new one can be
 named. Watched with a planted assertion of exactly the audited shape, two
 `sed` lookups of a field that is in no response compared to each other: the
-run reports 88 against a ceiling of 87 and prints `bogus: two absences agree`
+run reports 89 against a ceiling of 88 and prints `bogus: two absences agree`
 in the list.
 
 The table itself is the claim and the ceiling is only its total, which
 cannot report a swap: one assertion losing its curl while another gains one
-leaves 87 either way. Measured, by rewriting one `raw:` case as a `tstatus`
+leaves 88 either way. Measured, by rewriting one `raw:` case as a `tstatus`
 and one `tstatus` as a test of the fixture on disk. The survivors became
-`raw:63 root:1`, the total stayed 87, and the gate said `ok`. It compares
+`raw:63 root:1`, the total did not move, and the gate said `ok`. It compares
 the per-prefix counts against the same list as the table now, so that swap
 prints `the survivors are [... raw:63 root:1 ...], this Makefile names [...
 raw:64 ...]`.
@@ -621,8 +622,8 @@ in which they did not run.
 
 curl exits 2 and prints the name of an option it does not know, so that is
 what the skip asks about now. Both branches were watched: with a stand-in
-that rejects only `--etag-save` and execs the real curl otherwise, the run is 327
-passed and 2 skipped and the total is still 329; with the stand-in that
+that rejects only `--etag-save` and execs the real curl otherwise, the run is 329
+passed and 2 skipped and the total is still 331; with the stand-in that
 says nothing, the two are failures and the run has no skips in it at all.
 
 ### What a clone gets
@@ -633,18 +634,18 @@ seed, and the twelve typed files. Nothing is read from this machine, nothing
 from `$HOME`, and the only path outside the repository that is opened is
 `/proc/PID/status` for the server the suite started a moment earlier.
 Measured, not assumed: a `git clone` into an empty directory, `make`, `make
-test`, 329 passed, 0 failed, 0 skipped, the same figures as here.
+test`, 331 passed, 0 failed, 0 skipped, the same figures as here.
 
-With `file(1)` absent from `PATH` it is 325 passed, 4 skipped, and the four
+With `file(1)` absent from `PATH` it is 327 passed, 4 skipped, and the four
 skips are printed and counted. That is the only oracle whose absence reduces
 the run, and it is one of six.
 
 The arithmetic is now asserted rather than left for a reader to check. The
 suite prints how many assertions it reached and fails if that is fewer than
-the 329 the file holds, because a skip keeps the total and a deleted
-assertion does not. Watched both ways: with `file(1)` hidden the run is 325
-passed and 4 skipped and the total is still 329, and with the four `skipt`
-lines deleted as well it is 325 and red.
+the 331 the file holds, because a skip keeps the total and a deleted
+assertion does not. Watched both ways: with `file(1)` hidden the run is 327
+passed and 4 skipped and the total is still 331, and with the four `skipt`
+lines deleted as well it is 327 and red.
 
 ## What does not work
 
@@ -738,7 +739,7 @@ source naming its upgrade path)
   answered in 0ms, at the cap it waits about two seconds for the request
   deadline to reap one, and the threshold between them is 500ms. A mutant
   that stops polling the listener and never starts again survives the other
-  327 assertions and fails these.
+  329 assertions and fails these.
 
   `make test-maxconn` builds at `-DMAXCONN=8` and runs the whole suite
   there, which is how the accept queue filling and the listener coming back
@@ -781,6 +782,21 @@ from the last byte that moved, because a 10MB body legitimately takes a while
 and a slow reader is a customer, not an attack. `-t` defaults to 10
 seconds. Eight assertions, including the two controls that a one-second server
 still answers a normal request and one dripped at 5ms per byte.
+
+`-t 0` is the smallest deadline the option carries and it does not mean "no
+timeout". The comparison is `now - rstart > idle_timeout` over whole
+seconds, so a request has until the end of the second it arrived in, and a
+connection that says nothing is closed at the first poll tick after that.
+Two assertions against a third server, and the request is sent just after a
+second boundary deliberately: one issued at .997 of a second really does get
+a few milliseconds of deadline and really is reaped, which is the server
+behaving as written and a flake in a test that did not ask for it. Three
+mutants of how 0 is read. Treating it as no timeout fails the reaping
+assertion and nothing else in the suite. `>=` for `>` fails the other one,
+and the 5ms drip as well, so it had a witness already. Clamping 0 up to 1
+survives both, and that is the granularity and not a weak assertion:
+nothing observable from outside separates a whole-second deadline of 0 from
+one of 1 when the poll tick is a second wide.
 
 ## Where curl or the RFC contradicted an assumption
 

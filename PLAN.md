@@ -425,7 +425,7 @@ existed at that point.
             with every other assertion still green, which is the shape the
             item was written for. A server that is merely twice as slow
             passes everything else.
-- [ ] Run the suite with `-t 0` and with `MAXCONN` lowered to 4, to reach the
+- [x] Run the suite with `-t 0` and with `MAXCONN` lowered to 4, to reach the
       backlog and reaping paths the machine never makes happen.
       why: the `nconn == MAXCONN` branch that stops polling the listener has
       never executed in a test run.
@@ -455,9 +455,19 @@ existed at that point.
             stops the new target passing with its own `-DMAXCONN` ignored:
             telling the suite 8 against the 256-slot build fails exactly
             that one assertion, and before the pair existed it passed.
-      remains: `-t 0`. Running the whole suite at it is not a meaningful
-            run -- every connection is reaped as soon as a second of wall
-            clock passes, so the keep-alive and 10MB assertions would fail
-            for reasons that are the flag working. What is worth having is
-            one assertion that `-t 0` reaps immediately, next to the `-t 1`
-            and `-t 5` ones that exist.
+      done: `-t 0`, 329 -> 331. Running the whole suite at it is not a
+            meaningful run: every connection is reaped as soon as a second
+            of wall clock passes, so the keep-alive and 10MB assertions
+            would fail for reasons that are the flag working. Two
+            assertions against a third server instead. `-t 0` does not mean
+            "no timeout" here: the comparison is `now - rstart >
+            idle_timeout` over whole seconds, so a request has until the
+            end of the second it arrived in and a silent connection is
+            closed at the first tick after that. The request is sent just
+            past a second boundary on purpose, because one issued at .997
+            of a second really is reaped and that is the server working,
+            not a defect to test around. Three mutants: 0 read as no
+            timeout fails the reaping assertion alone, `>=` for `>` fails
+            the other one and the 5ms drip too, and clamping 0 up to 1
+            survives, which is the one-second granularity rather than a
+            weak assertion.
