@@ -341,7 +341,7 @@ existed at that point.
 
 ### Milestone 2: oracles the current suite cannot reach
 
-- [ ] Parse the request out of an allocation sized to the bytes that actually
+- [x] Parse the request out of an allocation sized to the bytes that actually
       arrived, behind a build flag, with a `make overread` target that plants
       a one-past-the-end read and fails unless the sanitizer reports it.
       why: measured, not suspected. `struct conn` holds the request in a
@@ -356,6 +356,26 @@ existed at that point.
       wrong answers with zero sanitizer reports. `jsonc`'s
       `-DJSONC_ARENA_DEBUG` is the pattern, and the gate wants an exit code
       the program cannot otherwise produce, the way `tzf` uses 86.
+      done: no assertions added to `t/run.sh`; the work is a build flag and
+            a `make overread` target inside `make test`. `-DHTTPD_EXACT_IN`
+            makes `in` its own allocation, grown to INBUF before each read
+            and shrunk to `inlen` before the parser touches it. Three
+            probes, all measured: the exact allocation with a planted
+            `c->in[c->inlen]` read gives heap-buffer-overflow and exit 86,
+            the fixed struct member with the same plant gives exit 0 and no
+            diagnostic at all, and the exact allocation with no plant is
+            clean. The middle one is the measurement the flag exists for and
+            is kept as an assertion, so a change there is visible rather
+            than assumed away. `detect_leaks=1`, because 86 has to be a code
+            this program cannot reach any other way and `rx` had a gate that
+            passed on LeakSanitizer's own 86; the clean build exits 0 with
+            leak detection on, so it does not leak.
+            Watched red with the shrink made a no-op: the first probe goes
+            to exit 0 with no reports. The whole suite passes under the flag
+            as well as without it, 331 either way, so this is not a second
+            code path with behaviour of its own.
+            Not reached: `out[65536]`, the same shape with no untrusted
+            input in it.
 
 - [ ] A fuzzer over the request parser, seeded with every fixture in
       `t/run.sh`, under ASan and UBSan, with a `--parse FILE` mode so the

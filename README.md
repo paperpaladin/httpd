@@ -713,20 +713,45 @@ source naming its upgrade path)
   Closing it means walking the path with `openat(2)` and `O_NOFOLLOW` one
   segment at a time. It needs a local attacker with write access *inside* the
   document root, who can already replace the file being served.
-- ASan cannot see a one-past-the-end read of a request. `struct conn`
-  holds the request in a fixed `char in[8192]`, and the connections live in
-  one static array, so a hundred-byte request leaves about eight kilobytes of
-  live allocation behind it and a read off the end of the request lands
-  inside it. Measured rather than assumed: a planted
+- ASan cannot see a one-past-the-end read of a request in the default
+  build. `struct conn` holds the request in a fixed `char in[8192]`, and the
+  connections live in one static array, so a hundred-byte request leaves
+  about eight kilobytes of live allocation behind it and a read off the end
+  of the request lands inside it. Measured rather than assumed: a planted
   `c->in[c->inlen]` read, built with `-fsanitize=address,undefined`, served a
   200 and produced no diagnostic at all. The same build does catch a planted
   read past a stack array (`stack-buffer-overflow` with a line number), which
   is why this was not obvious; the two buffer classes are not instrumented
-  the same way, and it is the one holding untrusted input that is blind.
-  There is no `make overread` gate here yet, because the fix is the one
-  `jsonc` uses for its arena: parse out of an allocation sized to the bytes
-  that actually arrived, behind a build flag, and run the suite both ways.
-  Queued in `PLAN.md` with the measurement.
+  the same way, and it is the one holding untrusted input that is blind. No
+  sizing fix reaches it, because the member is not the allocation.
+
+  `-DHTTPD_EXACT_IN` gives the buffer its own allocation, grown to 8192
+  before each read because that is the room `read(2)` is given, and shrunk
+  to the bytes that arrived before the parser touches them. `make overread`
+  runs three probes and is part of `make test`:
+
+  | Build | Result |
+  | --- | --- |
+  | the exact allocation, plant on | `heap-buffer-overflow`, exit 86 |
+  | the fixed struct member, same plant | exit 0, not one diagnostic |
+  | the exact allocation, plant off | exit 0, clean |
+
+  The middle row is the measurement the flag exists for, kept as an
+  assertion rather than a sentence; if it ever starts reporting, that is
+  news about the sanitizer and not a defect here. The third is what makes
+  the exit code mean anything. `detect_leaks=1` is deliberate: 86 has to be
+  a code this program cannot reach another way, and `rx` in this collection
+  had an overread gate that passed because LeakSanitizer exited 86 by
+  itself. The clean exact build exits 0 under `detect_leaks=1`, measured, so
+  it does not leak.
+
+  Watched red with the fix reverted, by making the shrink a no-op: the first
+  row becomes exit 0 with no reports. The whole suite passes under
+  `-DHTTPD_EXACT_IN` as well as without it, 331 either way, so the flag is
+  not a second code path with its own behaviour.
+
+  What this does not reach is the `out[65536]` response buffer, which has
+  the same shape and no untrusted input in it.
 - The header section must fit in 8191 bytes (431 otherwise) and the
   request target in 2048 (414). A request body is read and discarded up to
   1MiB, over which it is 413.
@@ -845,7 +870,7 @@ one of 1 when the poll tick is a second wide.
 
 ```
 httpd.c      the server, one file
-Makefile     build, test, test-stub, test-maxconn, test-asan, clean
+Makefile     build, test, test-stub, test-maxconn, overread, test-asan, clean
 t/run.sh     the suite; prints "N passed, M failed, K skipped"
 t/raw.py     a deliberately incorrect HTTP client, for requests curl will not send
 t/tmp/       scratch: document root, the 10MB fixture, the secret file. Not committed.

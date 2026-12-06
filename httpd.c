@@ -45,7 +45,11 @@ enum chunk_state { CH_SIZE, CH_DATA, CH_CRLF, CH_TRAILER };
 struct conn {
 	int   fd;
 	int   state;
+#ifdef HTTPD_EXACT_IN
+	char  *in;            /* exactly inlen bytes while the request is parsed */
+#else
 	char  in[INBUF];
+#endif
 	size_t inlen;
 	char  out[OUTBUF];
 	size_t outlen, outoff;
@@ -97,10 +101,60 @@ static void die(const char *m) { perror(m); exit(1); }
 
 /* ---- connection bookkeeping ---------------------------------------------- */
 
+/*
+ * The request buffer, and why -DHTTPD_EXACT_IN exists.
+ *
+ * By default the request lives in a fixed `char in[INBUF]` inside struct
+ * conn, and the connections are one static array. A read at `c->in[c->inlen]`
+ * there is one byte past the DATA and still inside the same object, so no
+ * sanitizer can see it: measured, a planted read of exactly that shape
+ * served a 200 under -fsanitize=address,undefined and printed nothing at
+ * all, while a planted read past a stack array in the same build was
+ * reported with a line number. Sizing a buffer that is a struct member
+ * cannot help, because the member is not the allocation.
+ *
+ * So under -DHTTPD_EXACT_IN the buffer is its own allocation: grown to
+ * INBUF before each read, because that is what read(2) is given room for,
+ * and shrunk to the bytes that actually arrived before the parser touches
+ * them. The parser then runs against an allocation whose end is where the
+ * request ends, and a one-byte overread crosses it. `make overread` builds
+ * it that way with a deliberate overread planted and requires ASan to
+ * report; the same plant without the flag reports nothing, which is the
+ * measurement the whole thing rests on.
+ *
+ * The default build is unchanged: no allocator in the connection path.
+ */
+#ifdef HTTPD_EXACT_IN
+static int in_room(struct conn *c)
+{
+	char *p = realloc(c->in, INBUF);
+
+	if (!p) return 0;
+	c->in = p;
+	return 1;
+}
+
+static void in_exact(struct conn *c)
+{
+	char *p = realloc(c->in, c->inlen ? c->inlen : 1);
+
+	/* A failed shrink leaves a larger allocation, which is only a blinder
+	 * sanitizer and never a wrong answer, so there is nothing to do. */
+	if (p) c->in = p;
+}
+
+static void in_free(struct conn *c) { free(c->in); c->in = NULL; }
+#else
+static int  in_room(struct conn *c)  { (void)c; return 1; }
+static void in_exact(struct conn *c) { (void)c; }
+static void in_free(struct conn *c)  { (void)c; }
+#endif
+
 static void conn_close(int i)
 {
 	if (conns[i].filefd >= 0) close(conns[i].filefd);
 	close(conns[i].fd);
+	in_free(&conns[i]);
 	conns[i] = conns[--nconn];
 }
 
@@ -1106,6 +1160,21 @@ static void handle(struct conn *c)
 	eoh = memmem(c->in, c->inlen, "\r\n\r\n", 4);
 	headlen = (size_t)(eoh - c->in) + 4;
 
+#ifdef HTTPD_OVERREAD
+	/*
+	 * A deliberate read one byte past the request, for `make overread`.
+	 * The sink is volatile so no optimiser can decide the read is
+	 * pointless, and the value is thrown away so behaviour is unchanged:
+	 * the only difference between this build and its control is whether
+	 * the byte is touched.
+	 */
+	{
+		static volatile char sink;
+
+		sink = c->in[c->inlen];
+	}
+#endif
+
 	/* A NUL anywhere in the header section. Everything after this point
 	 * treats the section as C strings, so a NUL would silently truncate a
 	 * target or a field value -- and the bytes behind it would be read by
@@ -1221,6 +1290,10 @@ static void on_readable(int i)
 		return;
 	}
 
+	if (!in_room(c)) {                 /* out of memory: no request */
+		c->state = S_DONE;
+		return;
+	}
 	n = read(c->fd, c->in + c->inlen, INBUF - 1 - c->inlen);
 	if (n < 0) {
 		if (errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR)
@@ -1234,6 +1307,7 @@ static void on_readable(int i)
 	}
 	c->inlen += (size_t)n;
 	c->last = time(NULL);
+	in_exact(c);
 
 	if (c->state == S_BODY) {
 		int code = drain_body(c);

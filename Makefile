@@ -16,6 +16,7 @@ httpd: httpd.c
 test: all
 	@$(MAKE) --no-print-directory test-stub
 	@$(MAKE) --no-print-directory test-maxconn
+	@$(MAKE) --no-print-directory overread
 	@t/run.sh
 
 # The suite's own witness, and it runs as part of `make test` because a
@@ -142,6 +143,69 @@ test-maxconn: httpd.c
 		grep '^FAIL' $$d/out | sed 's/^/      | /'; rm -rf $$d; exit 1; \
 	fi
 
+# The sanitizer's blind spot, and the build flag that closes it.
+#
+# `struct conn` holds the request in a fixed `char in[INBUF]` and the
+# connections are one static array, so a read at `c->in[c->inlen]` is one
+# byte past the DATA and still inside the same object. Nothing can see it.
+# Measured here, not reasoned about: the same planted read, same compiler,
+# same -fsanitize=address,undefined, differs only in whether the buffer is
+# the struct member or its own allocation.
+#
+#     the fixed struct member    exit 0, not one diagnostic
+#     an exact allocation        heap-buffer-overflow, exit 86
+#
+# No sizing fix reaches the first of those, because the member is not the
+# allocation, which is what makes this different from the ordinary
+# over-allocated buffer. -DHTTPD_EXACT_IN gives the buffer its own
+# allocation, grown to INBUF before each read and shrunk to the bytes that
+# arrived before the parser touches them, and the whole suite passes that way
+# as well as the default way.
+#
+# Three runs, because one is not a gate. The plant with the flag must be
+# reported; the plant without it must not be, since that is the measurement
+# the flag exists for and a change there is news rather than a defect; and
+# the flag with no plant must be clean, or the exit code means nothing.
+#
+# detect_leaks=1 on purpose. 86 has to be a code this program cannot produce
+# any other way, and `rx` in this collection had an overread gate that passed
+# because LeakSanitizer exited 86 by itself. Measured: the exact build with
+# no plant exits 0 under detect_leaks=1, so it does not leak and 86 cannot
+# arrive from there.
+OVERSAN = -std=c11 -g -O1 -fsanitize=address,undefined \
+          -fno-omit-frame-pointer -ffile-prefix-map=$(CURDIR)=.
+OVEROPT = ASAN_OPTIONS=detect_leaks=1:exitcode=86 \
+          UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1
+
+# overread_probe NAME, CFLAGS, WANT-EXIT, WANT-REPORTS
+define overread_probe
+	@$(CC) $(OVERSAN) $(2) -o httpd-over httpd.c $(LDFLAGS)
+	@d=`mktemp -d`; printf 'x\n' >$$d/ok.txt; \
+	$(OVEROPT) ./httpd-over -r $$d -t 3 >$$d/port 2>$$d/err & \
+	pid=$$!; i=0; \
+	while [ $$i -lt 25 ]; do \
+		p=`sed -n 's/^listening [0-9.]*:\([0-9]*\)$$/\1/p' $$d/port`; \
+		[ -n "$$p" ] && break; \
+		i=`expr $$i + 1`; sleep 0.2; \
+	done; \
+	curl -sS --max-time 5 -o /dev/null "http://127.0.0.1:$$p/ok.txt" \
+		>/dev/null 2>&1; \
+	kill -TERM $$pid 2>/dev/null; wait $$pid; rc=$$?; \
+	n=`grep -c 'ERROR: AddressSanitizer' $$d/err`; \
+	if [ "$$rc" = "$(3)" ] && [ "$$n" = "$(4)" ]; then \
+		echo "ok    overread: $(1): exit $$rc, $$n ASan reports"; \
+		rm -rf $$d; \
+	else \
+		echo "FAIL  overread: $(1): exit $$rc, $$n ASan reports, want exit $(3) and $(4)"; \
+		head -5 $$d/err | sed 's/^/      | /'; rm -rf $$d; exit 1; \
+	fi
+endef
+
+overread: httpd.c
+	$(call overread_probe,an exact allocation with the plant,-DHTTPD_EXACT_IN -DHTTPD_OVERREAD,86,1)
+	$(call overread_probe,the fixed struct member with the same plant,-DHTTPD_OVERREAD,0,0)
+	$(call overread_probe,an exact allocation with no plant,-DHTTPD_EXACT_IN,0,0)
+
 # Every byte of a request is untrusted input, and this program parses it with
 # pointer arithmetic over a fixed buffer. The whole suite has to pass with
 # the sanitizers on, not a subset of it.
@@ -166,7 +230,7 @@ test-asan: httpd.c
 	@$(SANOPT) t/run.sh $(CURDIR)/httpd-san
 
 clean:
-	rm -f httpd httpd-san httpd-low
+	rm -f httpd httpd-san httpd-low httpd-over
 	rm -rf t/tmp
 
-.PHONY: all test test-stub test-maxconn test-asan clean
+.PHONY: all test test-stub test-maxconn overread test-asan clean
