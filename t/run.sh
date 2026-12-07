@@ -2095,19 +2095,33 @@ fi
 #
 # Under `make test-asan` this is where a sanitizer report lands, and a report
 # that does not happen to kill the process would otherwise go unnoticed.
-# Under an ordinary build both logs must simply be empty: this server has no
+# Under an ordinary build the log must simply be empty: this server has no
 # reason to say anything.
+#
+# One assertion per server, and that is the point of the change. It used to
+# be one assertion over all of them: a single grep across every log, a
+# single "is any of them non-empty", and so one failure whichever server had
+# spoken and no way to tell which from the line that failed. The property is
+# per server, the deadlines differ between them, and the third was added
+# without being added to the grep at all. A per-item property counted once
+# per run is the same mistake four times over in `zstdf`.
 # ---------------------------------------------------------------------------
-if grep -qE 'AddressSanitizer|LeakSanitizer|UndefinedBehaviorSanitizer|runtime error|SUMMARY:' \
-         "$TD/log" "$TD/log2" "$TD/log3" 2>/dev/null; then
-	bad 'stderr: no sanitizer diagnostics' \
-	    "$(grep -hE -m5 'AddressSanitizer|LeakSanitizer|runtime error|SUMMARY:' "$TD/log" "$TD/log2" "$TD/log3")"
-elif [ -s "$TD/log" ] || [ -s "$TD/log2" ] || [ -s "$TD/log3" ]; then
-	bad 'stderr: all three servers stayed quiet' \
-	    "$(head -c 400 "$TD/log")$(head -c 400 "$TD/log2")$(head -c 400 "$TD/log3")"
-else
-	ok 'stderr: all three servers stayed quiet'
-fi
+# tquiet NAME LOGFILE
+tquiet() {
+	if grep -qE 'AddressSanitizer|LeakSanitizer|UndefinedBehaviorSanitizer|runtime error|SUMMARY:' \
+	         "$2" 2>/dev/null; then
+		bad "stderr: $1 said nothing" \
+		    "$(grep -hE -m5 'AddressSanitizer|LeakSanitizer|runtime error|SUMMARY:' "$2")"
+	elif [ -s "$2" ]; then
+		bad "stderr: $1 said nothing" "$(head -c 400 "$2")"
+	else
+		ok "stderr: $1 said nothing"
+	fi
+}
+
+tquiet 'the -t 5 server' "$TD/log"
+tquiet 'the -t 1 server' "$TD/log2"
+tquiet 'the -t 0 server' "$TD/log3"
 
 # ---------------------------------------------------------------------------
 # the server is still alive after everything above
@@ -2144,7 +2158,7 @@ else bad 'server: still running' "it died; stderr: $(cat "$TD/log")"; fi
 # This is a floor and not an equality, so the loris section failing to start
 # its second server -- 1 assertion where there are otherwise 9 -- is reported
 # once by the assertion that noticed, not twice.
-TOTAL=331
+TOTAL=333
 _tot=$((pass + fail + skip))
 printf '\nsuite: %d assertions ran, this file holds %d\n' "$_tot" "$TOTAL"
 if [ "$_tot" -lt "$TOTAL" ]; then

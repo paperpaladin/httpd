@@ -519,8 +519,8 @@ to say so, so where it ends is the client's decision.
 
 Two mutations are caught by these assertions and by nothing else in the
 suite, both of them a field sent twice. `Accept-Ranges: bytes` emitted twice
-fails `client: Accept-Ranges` alone, 330 passed and 1 failed. `ETag` emitted
-twice on the 304 fails `client: a 304 by tag` and `client: a 304 by date`, 329
+fails `client: Accept-Ranges` alone, 332 passed and 1 failed. `ETag` emitted
+twice on the 304 fails `client: a 304 by tag` and `client: a 304 by date`, 331
 passed and 2 failed. curl's saved header block has two lines and
 http.client's `getheader` returns them joined with a comma; every other
 assertion in the file greps for a line that is still there.
@@ -574,11 +574,11 @@ test` is green. The floor is the figure the run produces now, 243.
 Growth in the curl-driven set raises the red count and passes; growth in the
 set that needs no curl hits the exact ceiling below instead.
 
-### How many of the 331 are curl comparisons
+### How many of the 333 are curl comparisons
 
 243. The stand-in run is the measurement: an assertion that goes red when
 curl says nothing had curl for an oracle, and one that stays green did not.
-88 stay green, and that number is now a ceiling in the Makefile rather than a
+90 stay green, and that number is now a ceiling in the Makefile rather than a
 figure nobody read:
 
 | What survives a curl that says nothing | How many |
@@ -589,7 +589,7 @@ figure nobody read:
 | `head:` and `cond:` and `range:`, counting bytes on the wire after a `raw.py` request | 4 |
 | `conc:`, five aborted transfers and `/proc/PID/status` for SIGPIPE | 2 |
 | `ifrange:`, a `cmp(1)` of a partial file curl was required not to touch | 1 |
-| `stderr:` and `server:`, the three servers' logs and `kill -0` | 2 |
+| `stderr:`, one per server's log, and `server:`, a `kill -0` | 4 |
 | `zero:`, a silent connection reaped by a `-t 0` server | 1 |
 | `ctype:`, the entry count of the MIME table against `httpd.c` | 1 |
 
@@ -597,12 +597,12 @@ None of those is vacuous, but nothing was stopping the number from growing.
 The gate fails if it does, and it lists what survived so the new one can be
 named. Watched with a planted assertion of exactly the audited shape, two
 `sed` lookups of a field that is in no response compared to each other: the
-run reports 89 against a ceiling of 88 and prints `bogus: two absences agree`
+run reports 91 against a ceiling of 90 and prints `bogus: two absences agree`
 in the list.
 
 The table itself is the claim and the ceiling is only its total, which
 cannot report a swap: one assertion losing its curl while another gains one
-leaves 88 either way. Measured, by rewriting one `raw:` case as a `tstatus`
+leaves 90 either way. Measured, by rewriting one `raw:` case as a `tstatus`
 and one `tstatus` as a test of the fixture on disk. The survivors became
 `raw:63 root:1`, the total did not move, and the gate said `ok`. It compares
 the per-prefix counts against the same list as the table now, so that swap
@@ -622,8 +622,8 @@ in which they did not run.
 
 curl exits 2 and prints the name of an option it does not know, so that is
 what the skip asks about now. Both branches were watched: with a stand-in
-that rejects only `--etag-save` and execs the real curl otherwise, the run is 329
-passed and 2 skipped and the total is still 331; with the stand-in that
+that rejects only `--etag-save` and execs the real curl otherwise, the run is 331
+passed and 2 skipped and the total is still 333; with the stand-in that
 says nothing, the two are failures and the run has no skips in it at all.
 
 ### What a clone gets
@@ -634,18 +634,18 @@ seed, and the twelve typed files. Nothing is read from this machine, nothing
 from `$HOME`, and the only path outside the repository that is opened is
 `/proc/PID/status` for the server the suite started a moment earlier.
 Measured, not assumed: a `git clone` into an empty directory, `make`, `make
-test`, 331 passed, 0 failed, 0 skipped, the same figures as here.
+test`, 333 passed, 0 failed, 0 skipped, the same figures as here.
 
-With `file(1)` absent from `PATH` it is 327 passed, 4 skipped, and the four
+With `file(1)` absent from `PATH` it is 329 passed, 4 skipped, and the four
 skips are printed and counted. That is the only oracle whose absence reduces
 the run, and it is one of six.
 
 The arithmetic is now asserted rather than left for a reader to check. The
 suite prints how many assertions it reached and fails if that is fewer than
-the 331 the file holds, because a skip keeps the total and a deleted
-assertion does not. Watched both ways: with `file(1)` hidden the run is 327
-passed and 4 skipped and the total is still 331, and with the four `skipt`
-lines deleted as well it is 327 and red.
+the 333 the file holds, because a skip keeps the total and a deleted
+assertion does not. Watched both ways: with `file(1)` hidden the run is 329
+passed and 4 skipped and the total is still 333, and with the four `skipt`
+lines deleted as well it is 329 and red.
 
 ## What does not work
 
@@ -673,7 +673,13 @@ Not implemented at all
   it over its own detection.
 - Caching headers. No `Cache-Control`, no `Expires`.
 - Access logging. Nothing is written to stdout after the port line, and
-  the suite asserts stderr stays empty.
+  the suite asserts stderr stays empty, once per server rather than once per
+  run. It was once per run, which is one failure whichever of the three had
+  spoken and no way to tell which from the line that failed; the third
+  server had also been added without being added to the grep. With a line
+  planted on stderr the run is now 3 failures where it was 1, and with one
+  planted only in the `-t 0` server exactly that assertion fails and names
+  it.
 - IPv6. `-a` takes an IPv4 literal. The socket is `AF_INET`.
 - Methods other than GET and HEAD. Everything else is 405 with
   `Allow: GET, HEAD`, including methods the server has never heard of, where
@@ -747,7 +753,7 @@ source naming its upgrade path)
 
   Watched red with the fix reverted, by making the shrink a no-op: the first
   row becomes exit 0 with no reports. The whole suite passes under
-  `-DHTTPD_EXACT_IN` as well as without it, 331 either way, so the flag is
+  `-DHTTPD_EXACT_IN` as well as without it, 333 either way, so the flag is
   not a second code path with its own behaviour.
 
   What this does not reach is the `out[65536]` response buffer, which has
@@ -764,7 +770,7 @@ source naming its upgrade path)
   answered in 0ms, at the cap it waits about two seconds for the request
   deadline to reap one, and the threshold between them is 500ms. A mutant
   that stops polling the listener and never starts again survives the other
-  329 assertions and fails these.
+  331 assertions and fails these.
 
   `make test-maxconn` builds at `-DMAXCONN=8` and runs the whole suite
   there, which is how the accept queue filling and the listener coming back

@@ -372,7 +372,7 @@ existed at that point.
             leak detection on, so it does not leak.
             Watched red with the shrink made a no-op: the first probe goes
             to exit 0 with no reports. The whole suite passes under the flag
-            as well as without it, 331 either way, so this is not a second
+            as well as without it, 333 either way, so this is not a second
             code path with behaviour of its own.
             Not reached: `out[65536]`, the same shape with no untrusted
             input in it.
