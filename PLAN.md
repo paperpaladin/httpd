@@ -53,6 +53,13 @@ On the wire:
 - A control character anywhere in the request target is 400, in the query
   as well as in the path. The path is decoded byte by byte and was already
   checked; the query was not looked at by anything.
+- A bare LF in the header section is 400, and 400 while the request is still
+  arriving rather than silence until the deadline. CRLF is the only line
+  terminator; RFC 9112 2.2 permits recognising a lone LF and the non-goals
+  below say why this does not. A body carries whatever bytes its length says.
+- `Content-Type` comes from fifteen extensions and every one of them has its
+  own assertion, from a list written down in `t/run.sh` and a count checked
+  against the table in `httpd.c`.
 
 Status codes are part of the contract because the suite asserts them: 200,
 206, 304, 400, 403, 404, 405, 408, 413, 414, 416, 431, 501, 505.
@@ -125,20 +132,30 @@ Ranked by how little of each is ours.
    to mark that the request is ours even though the verdict is httpd's.
 
 5. Mutation testing, by hand, recorded in README.md. Not an oracle for the
-   program but for the suite. Twenty-five mutants of the program so far:
+   program but for the suite. Thirty-four mutants of the program so far:
    deleting the `realpath` containment check, deleting it together with the
    `..` refusal, deleting the `..` refusal alone (survives, and the README
    says why), skewing the `pread` offset by one, reverting the request
    deadline to a plain idle timeout, planting a stack overread for
-   `make test-asan`, eight against `If-None-Match` and the ETag, and eleven
-   against `If-Range`. Each one was built and run through the whole suite and
-   the verdict written down. One survives, and it is named.
+   `make test-asan`, eight against `If-None-Match` and the ETag, eleven
+   against `If-Range`, one wrong MIME type, one entry deleted from the MIME
+   table, one extra 64KB `pread` per response, three against how `-t 0` is
+   read, one against each half of the bare-LF refusal, and one against the
+   shrink that `make overread` rests on. Each one was built and run through
+   the whole suite and the verdict written down. Two survive and both are
+   named: the `..` refusal alone, and clamping `-t 0` up to 1, which nothing
+   outside the process can distinguish at one-second granularity.
 
-   Four of the harness as well, against the gate that counts which `If-Range`
-   branch each request reached. Three are caught. The fourth survives because
-   it removes an assertion from a branch that still has another one, so the
-   gate is still telling the truth; the README says so rather than claiming a
-   stronger gate than exists.
+   Eight of the harness as well. Four against the gate that counts which
+   `If-Range` branch each request reached; the fourth of those used to
+   survive, because it removed an assertion from a branch that still had
+   another one, and the branch counts are exact figures now rather than
+   "non-zero", so it is caught. Four more are the floors: 70 curl-driven
+   assertions deleted past a floor of 150, one containment attack deleted
+   past a floor of 20, one extra 64KB read inside a band one and a half
+   times the file size, and one assertion swapped between the curl-driven
+   and no-curl sets under a ceiling that was only a total. All four were
+   watched to pass before the figures were tightened and to fail after.
 
 ## Non-goals
 
@@ -160,6 +177,9 @@ Ranked by how little of each is ours.
   about one string.
 - Threads or processes. One `poll(2)` loop. Named as a ceiling, with
   `SO_REUSEPORT` plus `fork()` as the upgrade path.
+- Run-time configuration of the connection cap. `MAXCONN` is overridable at
+  build time with `-DMAXCONN`, which exists so the cap can be reached, not
+  so it can be tuned.
 - A library. One program, one job.
 
 ## Commit sequence
