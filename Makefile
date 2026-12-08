@@ -54,25 +54,25 @@ test: all
 # --max-time can interrupt.
 #
 # The other half of the same run is the number nobody had read: what SURVIVES
-# a curl that says nothing. 90 assertions do, and they are the ones whose
-# oracle is not curl -- 64 raw.py requests, the loris and pipeline sockets,
+# a curl that says nothing. 96 assertions do, and they are the ones whose
+# oracle is not curl -- 70 raw.py requests, the loris and pipeline sockets,
 # /proc/PID/status, kill -0 -- so the run is also the measurement of how many
-# of this suite's assertions are curl comparisons. 243 of 333 are. The
+# of this suite's assertions are curl comparisons. 243 of 339 are. The
 # ceiling is exact because the interesting direction is growth: an assertion
 # added tomorrow that passes without curl is either a new raw.py case, which
 # wants the number moved deliberately, or it is vacuous.
 #
-# The ceiling is a total, and what the README claims is a composition: 64
+# The ceiling is a total, and what the README claims is a composition: 70
 # raw.py requests, 8 loris, 5 pipeline, and so on down to one each. A total
 # cannot report a swap. One assertion losing its curl and another gaining
-# one leaves 90 either way, and the README's table of who survives is prose
+# one leaves 96 either way, and the README's table of who survives is prose
 # nothing reads. So the survivors are counted per name prefix and compared
 # against the list below, which is where "nothing here is vacuous" is
 # actually recorded.
 STUB_FLOOR = 243
-STUB_CEIL  = 90
+STUB_CEIL  = 96
 STUB_WHO = conc:2 cond:1 ctype:1 head:2 ifrange:1 loris:8 pipeline:5 \
-           range:1 raw:64 server:1 stderr:3 zero:1
+           range:1 raw:70 server:1 stderr:3 zero:1
 STUB = exit 0
 
 test-stub: all

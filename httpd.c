@@ -150,6 +150,42 @@ static void in_exact(struct conn *c) { (void)c; }
 static void in_free(struct conn *c)  { (void)c; }
 #endif
 
+/*
+ * An LF in the header section that is not the second byte of a CRLF.
+ *
+ * RFC 9112 2.2 lets a recipient recognise a bare LF as a line terminator.
+ * PLAN.md's non-goals rule that out by name: two readings of one grammar
+ * inside one program is how a message gets framed two ways, which is the
+ * hard invariant here. So this is a refusal, and a refusal is all it is.
+ *
+ * What it replaces is not an answer either. A bare-LF request used to get
+ * nothing at all when the client shut its write side, because read(2)
+ * returning 0 closed the connection in silence, and a 408 four seconds
+ * later when it did not. Measured both ways. No continuation of those bytes
+ * can become a CRLF-framed request, so there is nothing to wait for and 400
+ * is the answer the client can act on.
+ *
+ * One caller, deliberately. A bare LF in a header section that is already
+ * COMPLETE needs nothing new: eight shapes were probed against a build
+ * without this check and all eight were already 400, from the control
+ * character and field syntax rules. A check there is an unkillable
+ * addition, so there is not one. What this reaches is the case the rest of
+ * the parser cannot: a request that has no CRLF in it at all and so never
+ * arrives.
+ *
+ * The header section only. A body, chunked or not, carries whatever bytes
+ * its length says it does.
+ */
+static int bare_lf(const char *p, size_t n)
+{
+	size_t i;
+
+	for (i = 0; i < n; i++)
+		if (p[i] == '\n' && (i == 0 || p[i - 1] != '\r'))
+			return 1;
+	return 0;
+}
+
 static void conn_close(int i)
 {
 	if (conns[i].filefd >= 0) close(conns[i].filefd);
@@ -1329,6 +1365,10 @@ static void on_readable(int i)
 
 	if (memmem(c->in, c->inlen, "\r\n\r\n", 4))
 		handle(c);
+	else if (bare_lf(c->in, c->inlen))
+		/* No continuation of these bytes can become a CRLF-framed
+		 * request, so waiting for the deadline answers nothing. */
+		reply(c, 400, "Bad Request", NULL, 1);
 	else if (c->inlen == INBUF - 1)
 		/* The whole header section, request line included, has to fit
 		 * in one buffer. 431 rather than silently truncating: a

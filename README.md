@@ -519,8 +519,8 @@ to say so, so where it ends is the client's decision.
 
 Two mutations are caught by these assertions and by nothing else in the
 suite, both of them a field sent twice. `Accept-Ranges: bytes` emitted twice
-fails `client: Accept-Ranges` alone, 332 passed and 1 failed. `ETag` emitted
-twice on the 304 fails `client: a 304 by tag` and `client: a 304 by date`, 331
+fails `client: Accept-Ranges` alone, 338 passed and 1 failed. `ETag` emitted
+twice on the 304 fails `client: a 304 by tag` and `client: a 304 by date`, 337
 passed and 2 failed. curl's saved header block has two lines and
 http.client's `getheader` returns them joined with a comma; every other
 assertion in the file greps for a line that is still there.
@@ -574,16 +574,16 @@ test` is green. The floor is the figure the run produces now, 243.
 Growth in the curl-driven set raises the red count and passes; growth in the
 set that needs no curl hits the exact ceiling below instead.
 
-### How many of the 333 are curl comparisons
+### How many of the 339 are curl comparisons
 
 243. The stand-in run is the measurement: an assertion that goes red when
 curl says nothing had curl for an oracle, and one that stays green did not.
-90 stay green, and that number is now a ceiling in the Makefile rather than a
+96 stay green, and that number is now a ceiling in the Makefile rather than a
 figure nobody read:
 
 | What survives a curl that says nothing | How many |
 | --- | --- |
-| `raw:` assertions, where `t/raw.py` writes the bytes and reads the reply | 64 |
+| `raw:` assertions, where `t/raw.py` writes the bytes and reads the reply | 70 |
 | `loris:`, driving its own sockets at one byte per 100ms | 8 |
 | `pipeline:`, two requests in one write through `raw.py` | 5 |
 | `head:` and `cond:` and `range:`, counting bytes on the wire after a `raw.py` request | 4 |
@@ -597,12 +597,12 @@ None of those is vacuous, but nothing was stopping the number from growing.
 The gate fails if it does, and it lists what survived so the new one can be
 named. Watched with a planted assertion of exactly the audited shape, two
 `sed` lookups of a field that is in no response compared to each other: the
-run reports 91 against a ceiling of 90 and prints `bogus: two absences agree`
+run reports 97 against a ceiling of 96 and prints `bogus: two absences agree`
 in the list.
 
 The table itself is the claim and the ceiling is only its total, which
 cannot report a swap: one assertion losing its curl while another gains one
-leaves 90 either way. Measured, by rewriting one `raw:` case as a `tstatus`
+leaves 96 either way. Measured, by rewriting one `raw:` case as a `tstatus`
 and one `tstatus` as a test of the fixture on disk. The survivors became
 `raw:63 root:1`, the total did not move, and the gate said `ok`. It compares
 the per-prefix counts against the same list as the table now, so that swap
@@ -622,8 +622,8 @@ in which they did not run.
 
 curl exits 2 and prints the name of an option it does not know, so that is
 what the skip asks about now. Both branches were watched: with a stand-in
-that rejects only `--etag-save` and execs the real curl otherwise, the run is 331
-passed and 2 skipped and the total is still 333; with the stand-in that
+that rejects only `--etag-save` and execs the real curl otherwise, the run is 337
+passed and 2 skipped and the total is still 339; with the stand-in that
 says nothing, the two are failures and the run has no skips in it at all.
 
 ### What a clone gets
@@ -634,18 +634,18 @@ seed, and the twelve typed files. Nothing is read from this machine, nothing
 from `$HOME`, and the only path outside the repository that is opened is
 `/proc/PID/status` for the server the suite started a moment earlier.
 Measured, not assumed: a `git clone` into an empty directory, `make`, `make
-test`, 333 passed, 0 failed, 0 skipped, the same figures as here.
+test`, 339 passed, 0 failed, 0 skipped, the same figures as here.
 
-With `file(1)` absent from `PATH` it is 329 passed, 4 skipped, and the four
+With `file(1)` absent from `PATH` it is 335 passed, 4 skipped, and the four
 skips are printed and counted. That is the only oracle whose absence reduces
 the run, and it is one of six.
 
 The arithmetic is now asserted rather than left for a reader to check. The
 suite prints how many assertions it reached and fails if that is fewer than
-the 333 the file holds, because a skip keeps the total and a deleted
-assertion does not. Watched both ways: with `file(1)` hidden the run is 329
-passed and 4 skipped and the total is still 333, and with the four `skipt`
-lines deleted as well it is 329 and red.
+the 339 the file holds, because a skip keeps the total and a deleted
+assertion does not. Watched both ways: with `file(1)` hidden the run is 335
+passed and 4 skipped and the total is still 339, and with the four `skipt`
+lines deleted as well it is 335 and red.
 
 ## What does not work
 
@@ -753,7 +753,7 @@ source naming its upgrade path)
 
   Watched red with the fix reverted, by making the shrink a no-op: the first
   row becomes exit 0 with no reports. The whole suite passes under
-  `-DHTTPD_EXACT_IN` as well as without it, 333 either way, so the flag is
+  `-DHTTPD_EXACT_IN` as well as without it, 339 either way, so the flag is
   not a second code path with its own behaviour.
 
   What this does not reach is the `out[65536]` response buffer, which has
@@ -770,7 +770,7 @@ source naming its upgrade path)
   answered in 0ms, at the cap it waits about two seconds for the request
   deadline to reap one, and the threshold between them is 500ms. A mutant
   that stops polling the listener and never starts again survives the other
-  331 assertions and fails these.
+  337 assertions and fails these.
 
   `make test-maxconn` builds at `-DMAXCONN=8` and runs the whole suite
   there, which is how the accept queue filling and the listener coming back
@@ -794,8 +794,23 @@ source naming its upgrade path)
   (`keep: 404 closes`).
 - A bare-LF line ending is not accepted anywhere. RFC 9112 2.2 permits a
   recipient to recognise a lone LF as a line terminator; this one requires
-  CRLF, so an LF-only request is not malformed here, it simply never completes
-  and is reaped by the request deadline.
+  CRLF. That is a decision rather than a gap, and `PLAN.md`'s non-goals name
+  it: two readings of one grammar inside one program is how a message gets
+  framed two ways, which is half the hard invariant.
+
+  What it used to do was not refuse, though. An LF-only request got nothing
+  at all when the client shut its write side, because `read(2)` returning 0
+  closed the connection in silence, and a 408 four seconds later when it did
+  not. Both measured. It is a 400 now, because nothing arriving later could
+  make those bytes a CRLF-framed request, so there is nothing to wait for.
+
+  One check, in the read path, and not a second one in the parser. A bare LF
+  in a header section that is already complete was 400 before this: eight
+  such shapes were probed against a build without the check and all eight
+  were refused by the control-character and field-syntax rules, so a check
+  there would have been an addition nothing could kill. Six assertions, of
+  which exactly one fails when the check is removed, and the rest are the
+  record of what was already true.
 - No `Server` header. Not a feature, just nothing to say.
 - A closing connection lingers before `close(2)`: the write side is shut
   down and the rest of the client's request is read and discarded, bounded by

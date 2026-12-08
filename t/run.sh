@@ -308,6 +308,43 @@ traw 'version HTTP/1.9'           505 "GET / HTTP/1.9\r\nHost: x\r\n\r\n"
 traw 'method with a bad char'     400 "GE{T} / HTTP/1.1\r\nHost: x\r\n\r\n"
 traw 'empty method'               400 " / HTTP/1.1\r\nHost: x\r\n\r\n"
 
+# A bare LF as a line terminator. RFC 9112 2.2 permits a recipient to
+# recognise one; PLAN.md's non-goals rule it out by name, because two
+# readings of one grammar inside one program is how a message gets framed
+# two ways. So it is refused, and what changed is that it is now refused
+# with an answer instead of by silence.
+#
+# The old behaviour was measured both ways. With the client's write side
+# shut, read(2) returned 0 and the connection closed with no response at all
+# (raw.py exit 3); with --keep, a 408 four seconds later. Neither tells the
+# client what was wrong, and nothing arriving later could have made those
+# bytes a CRLF-framed request.
+#
+# --keep on all of them deliberately: without it the EOF closes the
+# connection and the old behaviour would pass as well.
+#
+# The first three have a complete header section, so they are 400 from the
+# field syntax and control character rules whether or not the new check
+# exists -- eight such shapes were probed and all eight already were. They
+# are here as the record of that. The fourth is the one the new check is
+# for, and it is the only assertion in the file that fails without it.
+traw 'LF ends the request line'   400 \
+	"GET / HTTP/1.1\nHost: x\r\n\r\n" --keep
+traw 'LF ends a field line'       400 \
+	"GET / HTTP/1.1\r\nHost: x\n\r\n" --keep
+traw 'LF as the blank line'       400 \
+	"GET /ok.txt HTTP/1.1\r\nHost: x\r\n\nX: y\r\n\r\n" --keep
+traw 'LF and no CRLF anywhere'    400 \
+	"GET /ok.txt HTTP/1.1\nHost: x\n\n" --keep
+# ... and the control next to them, because a server that refused every
+# --keep request would pass all four.
+traw 'CRLF throughout is served'  200 \
+	"GET /ok.txt HTTP/1.1\r\nHost: x\r\n\r\n" --keep
+# A bare LF in a BODY is not a line terminator and must not be refused: the
+# Content-Length says how many bytes follow, whatever they are.
+traw 'LF in a body is fine'       200 \
+	"GET /ok.txt HTTP/1.1\r\nHost: x\r\nContent-Length: 4\r\n\r\na\nb\n" --keep
+
 # A request-target is a URI (RFC 9112 3.2), and a URI has no control
 # characters in it. resolve() rejects them in the path, because it decodes
 # that byte by byte, but it stops at the first '?' -- so a control byte in the
@@ -2158,7 +2195,7 @@ else bad 'server: still running' "it died; stderr: $(cat "$TD/log")"; fi
 # This is a floor and not an equality, so the loris section failing to start
 # its second server -- 1 assertion where there are otherwise 9 -- is reported
 # once by the assertion that noticed, not twice.
-TOTAL=333
+TOTAL=339
 _tot=$((pass + fail + skip))
 printf '\nsuite: %d assertions ran, this file holds %d\n' "$_tot" "$TOTAL"
 if [ "$_tot" -lt "$TOTAL" ]; then

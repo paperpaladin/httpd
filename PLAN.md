@@ -332,12 +332,35 @@ existed at that point.
       why: the only RFC feature currently refused with a status code that the
       RFC does not sanction for that case. `curl --range 0-1,5-6` parses the
       multipart body itself, so the oracle exists and is in use already.
-- [ ] Accept a bare LF as a line terminator, behind a flag that defaults off,
-      and assert that the default still refuses it.
+- [x] ~~Accept a bare LF as a line terminator, behind a flag that defaults
+      off~~ -- struck. Refuse it with an answer instead.
       why: RFC 9112 2.2 permits recognising it, the README lists refusing it
       as a ceiling, and an LF-only request currently hangs until the request
       deadline instead of being answered. The interesting assertion is the
       one that the lenient mode and the strict mode disagree.
+      struck: this item asks for exactly what the non-goals above forbid, by
+            name: "no lenient mode, no `--allow-bare-lf`. Two parsers for
+            one grammar is how smuggling happens inside a single program."
+            The non-goal wins. It is the project's position and it is half
+            the hard invariant, and a flag that makes two builds frame one
+            message differently is the thing that invariant is about. The
+            item should not have been written.
+      done: the real defect inside it, 333 -> 339. Refusing by silence is
+            not refusing. An LF-only request got no response at all when the
+            client shut its write side, because `read(2)` returning 0 closed
+            the connection without a word, and a 408 four seconds later when
+            it did not; both measured. It is a 400 now, since nothing
+            arriving later can make those bytes a CRLF-framed request.
+            One check, in the read path. A bare LF in a header section that
+            is already complete was 400 before this: eight shapes probed
+            against a build without the check and all eight refused by the
+            control-character and field-syntax rules, so the check in the
+            parser was an addition nothing could kill and was taken back
+            out. Six assertions, exactly one of which fails when the
+            remaining check is removed; the other five are the record of
+            what was already true, including the control that a CRLF request
+            on the same `--keep` socket is still served and that a bare LF
+            in a BODY is not refused.
 
 ### Milestone 2: oracles the current suite cannot reach
 
@@ -372,7 +395,7 @@ existed at that point.
             leak detection on, so it does not leak.
             Watched red with the shrink made a no-op: the first probe goes
             to exit 0 with no reports. The whole suite passes under the flag
-            as well as without it, 333 either way, so this is not a second
+            as well as without it, 339 either way, so this is not a second
             code path with behaviour of its own.
             Not reached: `out[65536]`, the same shape with no untrusted
             input in it.
