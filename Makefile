@@ -70,7 +70,7 @@ test: all
 # nothing reads. So the survivors are counted per name prefix and compared
 # against the list below, which is where "nothing here is vacuous" is
 # actually recorded.
-STUB_FLOOR = 244
+STUB_FLOOR = 246
 STUB_CEIL  = 101
 STUB_WHO = conc:2 cond:1 ctype:1 head:2 ifrange:1 loris:8 pipeline:5 \
            range:1 raw:75 server:1 stderr:3 zero:1
@@ -181,24 +181,20 @@ REFUSALS_PROVOKED = bare-lf chunk-body-too-large chunk-data-no-crlf \
 	clen-out-of-range dir-no-index field-embedded-crlf \
 	field-name-not-tchar field-no-colon field-obs-fold header-section-nul \
 	header-section-too-large host-missing host-twice method-not-allowed \
-	method-not-tchar not-regular-file outside-docroot pct-control-byte \
+	method-not-tchar not-regular-file open-denied outside-docroot \
+	pct-control-byte \
 	pct-not-hex pct-nul range-first-overflow range-first-past-end \
 	range-multiple range-suffix-zero reqline-no-sp reqline-no-version \
-	request-timeout resolve-missing \
+	request-timeout resolve-denied resolve-missing \
 	segment-dotdot segment-dotfile target-control-byte \
 	target-empty-or-space target-network-path target-not-origin-form \
 	target-too-long te-not-chunked te-twice te-with-clen \
 	version-major-not-1 version-malformed version-not-http
 
-# The fifteen nothing provoked, and what each one would take.
+# What is left of the fifteen nothing provoked on the first run, and what
+# each one would take. Seven of them have since been driven; the first
+# measurement and what closed each is in README.md.
 #
-#   reqline-no-sp            a request line with no space in it at all
-#   chunk-size-no-crlf       over 80 bytes of chunk size and no CRLF yet
-#   chunk-size-digits        17 hex digits of chunk size, leading zeros
-#   chunk-trailer-long       a trailer field longer than half the buffer
-#   range-first-overflow     a first-byte-pos that overflows long long
-#   open-denied              a mode 000 file inside the root
-#   resolve-denied           a mode 000 directory inside the root
 #   docroot-prefix-partial   a symlink to a sibling directory whose name
 #                            starts with the document root's name
 #   joined-too-long          a document root long enough that root plus
@@ -217,8 +213,8 @@ REFUSALS_PROVOKED = bare-lf chunk-body-too-large chunk-data-no-crlf \
 #                            returned
 REFUSALS_ABSENT = body-buffer-full decoded-target-too-long \
 	docroot-prefix-partial \
-	docroot-too-long fstat-failed joined-too-long open-denied \
-	open-missing resolve-denied resolved-too-long
+	docroot-too-long fstat-failed joined-too-long open-missing \
+	resolved-too-long
 
 test-refusals: httpd.c
 	@$(CC) $(CFLAGS) -DHTTPD_REFUSALS -o httpd-ref httpd.c $(LDFLAGS)

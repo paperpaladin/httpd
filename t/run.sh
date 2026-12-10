@@ -71,6 +71,16 @@ ln -s "$TD"            "$R/escapedir"   # symlink to the directory above it
 ln -s ok.txt           "$R/inside"      # symlink that stays inside: allowed
 mkfifo "$R/fifo" 2>/dev/null || true
 
+# Two refusals that need the filesystem to say no rather than the parser.
+# A symlink loop makes realpath(3) fail with ELOOP, which is neither ENOENT
+# nor ENOTDIR, so it is the 403 branch of the resolver's realpath failure
+# and not the 404 one. An unreadable regular file passes realpath(3) and
+# fails open(2) with EACCES, which is the 403 branch there.
+ln -s loop2 "$R/loop1"
+ln -s loop1 "$R/loop2"
+printf 'unreadable\n' > "$R/noperm.txt"
+chmod 000 "$R/noperm.txt"
+
 # 10MB of deterministic pseudo-random bytes: every byte value, no structure,
 # and reproducible so a failure can be looked at twice. This is the file the
 # byte-for-byte assertions use, and it is far larger than the 64KB output
@@ -484,6 +494,17 @@ tstatus 'serve: missing file is 404' 404 /nope.txt
 tstatus 'serve: missing dir is 404'  404 /nope/nope.txt
 tstatus 'serve: dir with no index'   403 /nodir/
 tstatus 'serve: a fifo is not a doc' 403 /fifo
+# realpath(3) and open(2) each have a refusal for a failure that is not
+# "no such file", and nothing provoked either until the refusals were
+# counted. Both answer 403, and so does the dotfile rule and the
+# containment check, so the status code does not say which fired: the
+# refusal gate is what distinguishes them.
+#
+# The second of these assumes the suite is not running as root. root reads a
+# mode 000 file and the assertion fails with "want 403, got 200", which is
+# loud rather than quiet, and the README says so.
+tstatus 'serve: symlink loop is 403'  403 /loop1
+tstatus 'serve: unreadable file 403'  403 /noperm.txt
 
 # A directory without the trailing slash is 301, not the same bytes under a
 # different base. curl resolves the relative Location against the URL it
@@ -2239,7 +2260,7 @@ else bad 'server: still running' "it died; stderr: $(cat "$TD/log")"; fi
 # This is a floor and not an equality, so the loris section failing to start
 # its second server -- 1 assertion where there are otherwise 9 -- is reported
 # once by the assertion that noticed, not twice.
-TOTAL=345
+TOTAL=347
 _tot=$((pass + fail + skip))
 printf '\nsuite: %d assertions ran, this file holds %d\n' "$_tot" "$TOTAL"
 if [ "$_tot" -lt "$TOTAL" ]; then

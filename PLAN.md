@@ -614,3 +614,15 @@ existed at that point.
             failed, and the refusal gate is the only thing that fails,
             printing [50] refusals fired against a list of 51 and naming the
             one that did not.
+
+- [x] The two refusals where the filesystem says no, not the parser.
+      why: `realpath(3)` failing with something other than ENOENT, and
+      `open(2)` failing after `realpath(3)` has succeeded. Both answer 403,
+      as do the dotfile rule and the containment check, so four 403s in this
+      program had two provoking requests between them.
+      done: 2 assertions, 345 -> 347, and 51 of 61 to 53 of 61. A symlink
+            loop for the first, which is ELOOP and works whoever runs the
+            suite, and a mode 000 file for the second, which does not work as
+            root and says so in the README rather than skipping quietly.
+            Watched red by collapsing both refusals onto their 404 branch:
+            two failures, one each.
