@@ -71,9 +71,9 @@ test: all
 # against the list below, which is where "nothing here is vacuous" is
 # actually recorded.
 STUB_FLOOR = 243
-STUB_CEIL  = 97
+STUB_CEIL  = 100
 STUB_WHO = conc:2 cond:1 ctype:1 head:2 ifrange:1 loris:8 pipeline:5 \
-           range:1 raw:71 server:1 stderr:3 zero:1
+           range:1 raw:74 server:1 stderr:3 zero:1
 STUB = exit 0
 
 test-stub: all
@@ -175,7 +175,8 @@ test-maxconn: httpd.c
 # in a list of required constructs and the check was satisfied twice over,
 # which read as one more construct covered than there were constructs.
 REFUSALS_PROVOKED = bare-lf chunk-body-too-large chunk-data-no-crlf \
-	chunk-not-hex chunk-overflow chunk-size-empty chunk-size-line-long \
+	chunk-not-hex chunk-overflow chunk-size-digits chunk-size-empty \
+	chunk-size-line-long chunk-size-no-crlf chunk-trailer-long \
 	clen-body-too-large clen-conflicting clen-not-digits \
 	clen-out-of-range dir-no-index field-embedded-crlf \
 	field-name-not-tchar field-no-colon field-obs-fold header-section-nul \
@@ -213,8 +214,8 @@ REFUSALS_PROVOKED = bare-lf chunk-body-too-large chunk-data-no-crlf \
 #   open-missing             a file deleted between realpath(3) and open(2)
 #   fstat-failed             fstat(2) failing on a descriptor open(2) just
 #                            returned
-REFUSALS_ABSENT = body-buffer-full chunk-size-digits chunk-size-no-crlf \
-	chunk-trailer-long decoded-target-too-long docroot-prefix-partial \
+REFUSALS_ABSENT = body-buffer-full decoded-target-too-long \
+	docroot-prefix-partial \
 	docroot-too-long fstat-failed joined-too-long open-denied \
 	open-missing range-first-overflow reqline-no-sp resolve-denied \
 	resolved-too-long

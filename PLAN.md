@@ -584,3 +584,18 @@ existed at that point.
             refusal, and the deletion failed the gate until its line in the
             Makefile's list was removed as well, which is the direction that
             check exists for.
+
+- [x] Three refusals in the chunked-body drainer that nothing provoked.
+      why: all three were in the first refusal-surface measurement's list of
+      fifteen, and all three are next to a case the suite already had: the
+      83-digit chunk size reaches the ceiling that applies once the line is
+      complete, not the one that applies before any CRLF has arrived, and the
+      18-f chunk size reaches the accumulator's overflow check rather than the
+      digit count. A status code cannot tell those apart, which is why nobody
+      had noticed.
+      done: 3 assertions, 340 -> 343, and the refusal surface 46 of 61 to 49
+            of 61. 17 hex digits with leading zeros, 81 bytes of chunk size
+            with no CRLF, and a trailer field of 5000 bytes with no CRLF.
+            Watched red with all three branches neutered at once: three
+            failures, one per new assertion, and nothing else in the suite
+            moved.

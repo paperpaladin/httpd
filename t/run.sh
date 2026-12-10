@@ -1697,6 +1697,28 @@ traw 'no CRLF after chunk data' 400 \
 traw 'chunk-size line too long' 400 \
 	"GET /ok.txt HTTP/1.1\r\nHost: x\r\nTransfer-Encoding: chunked\r\n\r\n000000000000000000000000000000000000000000000000000000000000000000000000000000000005\r\nhello\r\n0\r\n\r\n"
 
+# Three refusals in the drainer that nothing provoked until the refusal
+# enumeration counted them. Each is a different branch from the ones above.
+#
+# 17 digits that do NOT overflow: a chunk size cannot be wider than 16 hex
+# digits, and the case above reaches the accumulator's overflow check
+# instead, which fires at the sixteenth digit of ffff... Leading zeros get
+# past that and have to be caught by the digit count.
+traw 'chunk size 17 digits wide' 400 \
+	"GET /ok.txt HTTP/1.1\r\nHost: x\r\nTransfer-Encoding: chunked\r\n\r\n00000000000000005\r\nhello\r\n0\r\n\r\n"
+# Over 80 bytes of chunk size with no CRLF yet. The 83-digit case above has
+# its CRLF, so it is refused by the ceiling that applies once the line is
+# complete; this one is refused before any CRLF arrives, which is the branch
+# that stops a client dribbling a chunk-size line forever.
+CHUNKNOCRLF=$(python3 -c 'print("f" * 81, end="")')
+traw 'chunk size never terminated' 400 \
+	"GET /ok.txt HTTP/1.1\r\nHost: x\r\nTransfer-Encoding: chunked\r\n\r\n$CHUNKNOCRLF"
+# A trailer field longer than half the buffer, with no CRLF to end it. The
+# well-formed trailer two cases up is the control.
+TRAILER=$(python3 -c 'print("X-Pad: " + "a" * 5000, end="")')
+traw 'trailer field too long'    400 \
+	"GET /ok.txt HTTP/1.1\r\nHost: x\r\nTransfer-Encoding: chunked\r\n\r\n0\r\n$TRAILER"
+
 # An unterminated chunked body: no final zero chunk, and the peer closes.
 # The server must not answer, and must not die. raw.py exits 3 when nothing
 # came back.
@@ -2208,7 +2230,7 @@ else bad 'server: still running' "it died; stderr: $(cat "$TD/log")"; fi
 # This is a floor and not an equality, so the loris section failing to start
 # its second server -- 1 assertion where there are otherwise 9 -- is reported
 # once by the assertion that noticed, not twice.
-TOTAL=340
+TOTAL=343
 _tot=$((pass + fail + skip))
 printf '\nsuite: %d assertions ran, this file holds %d\n' "$_tot" "$TOTAL"
 if [ "$_tot" -lt "$TOTAL" ]; then
