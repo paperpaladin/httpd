@@ -690,15 +690,38 @@ both halves deleted the lists agree with the source and with each other, and
 what fails is the assertion that provokes the refusal, which is the suite
 doing its ordinary job.
 
-One needed a document root of its own. `resolve()` joins the root and each
-path segment into a `PATH_MAX` buffer and answers 414 when that does not
-fit, and with a root of a few dozen characters the target would have to be
-longer than `MAXTARGET` to reach it, which `parse_reqline` refuses first. So
-there is a fourth server in the suite now, rooted 2.5KB deep, and a
-2047-character target against it. Watched red by ignoring the truncation
-`snprintf` reports: the request is answered 403 instead, because the
-truncated path is then resolved and refused for a different reason, with the
-control request on the same server still 200.
+Three sets that are all empty compare equal, so the gate has a floor under
+the number of tags in the source as well. Without it, emptying both lists
+and taking the names out of `httpd.c` prints `ok refusals: [0] of [0]
+refusals in httpd.c were provoked by the suite`, which is `tarx`'s hole in
+this collection: `comm` against a file the extractor never wrote printed
+nothing and three checks passed having compared nothing. With the floor it
+prints `[0] tags in httpd.c, floor is 61`. Both measured.
+
+Nine of the fifteen have an assertion now, in this order.
+
+Three are in the chunked-body drainer: 17 hex digits of chunk size that do
+not overflow, over 80 bytes of chunk size with no CRLF yet, and a trailer
+field longer than half the buffer. The first two are next to cases that were
+already there and reach a different branch from them, which is the sort of
+thing a count of status codes cannot see.
+
+Two more are a request line of one token and a `Range` whose first-byte-pos
+overflows `long long`. The first is the one worth recording, because the
+status code cannot see it: `GET\r\n\r\n` is 400 whether it is refused for
+having no space or, one line further on, for having no version, and a mutant
+that falls through from the first refusal to the second leaves the suite at
+345 passed, 0 failed. Only the gate notices, and it says `[50] refusals
+fired, PROVOKED names [51]` and names `reqline-no-sp`. That is the whole
+argument for counting which refusal fired rather than which code came back.
+
+Two are where the filesystem refuses rather than the parser: a symlink loop,
+where `realpath(3)` fails with ELOOP and takes the 403 branch rather than
+the 404 one, and a mode 000 file, which passes `realpath(3)` and fails
+`open(2)` with EACCES. Four refusals in this program answer 403 for four
+different reasons, and a status code cannot tell them apart. The mode 000
+case assumes `make test` is not run as root; as root it fails with `want
+403, got 200` rather than passing quietly.
 
 One is the containment check's boundary, and it is the one that found
 something. The check is a string prefix and then a test that the next
@@ -711,45 +734,22 @@ served. Before this assertion existed, deleting that line left 346 passed, 0
 failed. This is the `/var/www-secret` shape against a server rooted at
 `/var/www`.
 
-Two are closed by asking the filesystem to refuse rather than the parser: a
-symlink loop, where `realpath(3)` fails with ELOOP and takes the 403 branch
-rather than the 404 one, and a mode 000 file, which passes `realpath(3)` and
-fails `open(2)` with EACCES. Four refusals in this program answer 403 for
-four different reasons, and a status code cannot tell them apart. The mode
-000 case assumes `make test` is not run as root; as root it fails with `want
-403, got 200` rather than passing quietly.
+One needed a document root of its own. `resolve()` joins the root and each
+path segment into a `PATH_MAX` buffer and answers 414 when that does not
+fit, and with a root of a few dozen characters the target would have to be
+longer than `MAXTARGET` to reach it, which `parse_reqline` refuses first. So
+there is a fourth server in the suite now, rooted 2.5KB deep, and a
+2047-character target against it. Watched red by ignoring the truncation
+`snprintf` reports: the request is answered 403 instead, because the
+truncated path is then resolved and refused for a different reason, with the
+control request on the same server still 200.
 
-Two more are closed by a request line of one token and a `Range` whose
-first-byte-pos overflows `long long`. The first of those is the one worth
-recording, because the status code cannot see it: `GET\r\n\r\n` is 400
-whether it is refused for having no space or, one line further on, for
-having no version, and a mutant that falls through from the first refusal to
-the second leaves the suite at 345 passed, 0 failed. Only the gate notices,
-and it says `[50] refusals fired, PROVOKED names [51]` and names
-`reqline-no-sp`. That is the whole argument for counting which refusal fired
-rather than which code came back.
-
-Three of the fifteen are closed by the chunked-body cases that now drive
-them: 17 hex digits of chunk size that do not overflow, over 80 bytes of
-chunk size with no CRLF yet, and a trailer field longer than half the
-buffer. The first two are next to cases that were already there and reach a
-different branch from them, which is the sort of thing a count of status
-codes cannot see.
-
-Three sets that are all empty compare equal, so the gate has a floor under
-the number of tags in the source as well. Without it, emptying both lists
-and taking the names out of `httpd.c` prints `ok refusals: [0] of [0]
-refusals in httpd.c were provoked by the suite`, which is `tarx`'s hole in
-this collection: `comm` against a file the extractor never wrote printed
-nothing and three checks passed having compared nothing. With the floor it
-prints `[0] tags in httpd.c, floor is 61`. Both measured.
-
-Five of the fifteen cannot be provoked by any request, and they are not
-exempted quietly: each is named in the Makefile with what it would take.
-`body-buffer-full` is dead code, because the body drainer returns "not yet"
-only with at most `INBUF/2` bytes buffered and the branch wants a full
-buffer. `decoded-target-too-long`, `docroot-too-long` and `resolved-too-long`
-are bounds on buffers that cannot be crossed: percent-decoding never grows a
+Six cannot be provoked by any request, and they are not exempted quietly:
+each is named in the Makefile with what it would take. `body-buffer-full` is
+dead code, because the body drainer returns "not yet" only with at most
+`INBUF/2` bytes buffered and the branch wants a full buffer.
+`decoded-target-too-long`, `docroot-too-long` and `resolved-too-long` are
+bounds on buffers that cannot be crossed: percent-decoding never grows a
 string, the target is already refused at the length of the buffer being
 bounded, and the other two hold paths that came out of `realpath(3)` into a
 `PATH_MAX` buffer. Those three are kept as the buffers' own guards and said
