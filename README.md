@@ -885,6 +885,24 @@ source naming its upgrade path)
 
   What this does not reach is the `out[65536]` response buffer, which has
   the same shape and no untrusted input in it.
+- A UBSan finding fails `make test-asan` four times over, not 346 times,
+  unless UBSan is told to halt. UBSan reports and carries on by default, so
+  a harness that compares status codes and bodies can stay green with
+  undefined behaviour in it. Measured here with a negative shift planted in
+  `parse_reqline`, which every request reaches:
+
+  | Options | Result |
+  | --- | --- |
+  | `halt_on_error=1`, which is what the Makefile sets | 8 passed, 346 failed |
+  | nothing set | 351 passed, 4 failed |
+  | `exitcode=86` alone | 351 passed, 4 failed |
+
+  The third row is `cc`'s finding in this collection reproduced: the exit
+  code is only used if UBSan halts, and it does not, so the option on its own
+  changes nothing. What makes the second row red rather than green is the
+  four assertions that require each server's stderr to be empty, which were
+  written for ASan reports that do not kill the process and catch this as
+  well. They are also why the failure says which server spoke.
 - The header section must fit in 8191 bytes (431 otherwise) and the
   request target in 2048 (414). A request body is read and discarded up to
   1MiB, over which it is 413.

@@ -146,6 +146,14 @@ Ranked by how little of each is ours.
    named: the `..` refusal alone, and clamping `-t 0` up to 1, which nothing
    outside the process can distinguish at one-second granularity.
 
+   A UBSan finding was also measured rather than assumed, with a negative
+   shift planted in `parse_reqline`. `halt_on_error=1`, which the Makefile
+   sets, gives 8 passed and 346 failed; nothing set gives 351 passed and 4
+   failed, those four being the per-server stderr assertions; and
+   `exitcode=86` on its own gives the same 351 and 4, because the exit code
+   is only used if UBSan halts and it does not. The option without the flag
+   is decoration, which is what `cc` found in this collection.
+
    Eight of the harness as well. Four against the gate that counts which
    `If-Range` branch each request reached; the fourth of those used to
    survive, because it removed an assertion from a branch that still had
