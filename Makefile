@@ -70,7 +70,7 @@ test: all
 # nothing reads. So the survivors are counted per name prefix and compared
 # against the list below, which is where "nothing here is vacuous" is
 # actually recorded.
-STUB_FLOOR = 246
+STUB_FLOOR = 247
 STUB_CEIL  = 101
 STUB_WHO = conc:2 cond:1 ctype:1 head:2 ifrange:1 loris:8 pipeline:5 \
            range:1 raw:75 server:1 stderr:3 zero:1
@@ -178,7 +178,8 @@ REFUSALS_PROVOKED = bare-lf chunk-body-too-large chunk-data-no-crlf \
 	chunk-not-hex chunk-overflow chunk-size-digits chunk-size-empty \
 	chunk-size-line-long chunk-size-no-crlf chunk-trailer-long \
 	clen-body-too-large clen-conflicting clen-not-digits \
-	clen-out-of-range dir-no-index field-embedded-crlf \
+	clen-out-of-range dir-no-index docroot-prefix-partial \
+	field-embedded-crlf \
 	field-name-not-tchar field-no-colon field-obs-fold header-section-nul \
 	header-section-too-large host-missing host-twice method-not-allowed \
 	method-not-tchar not-regular-file open-denied outside-docroot \
@@ -195,8 +196,6 @@ REFUSALS_PROVOKED = bare-lf chunk-body-too-large chunk-data-no-crlf \
 # each one would take. Seven of them have since been driven; the first
 # measurement and what closed each is in README.md.
 #
-#   docroot-prefix-partial   a symlink to a sibling directory whose name
-#                            starts with the document root's name
 #   joined-too-long          a document root long enough that root plus
 #                            target passes PATH_MAX
 #   body-buffer-full         nothing: the drainer returns 0 only with at
@@ -212,7 +211,6 @@ REFUSALS_PROVOKED = bare-lf chunk-body-too-large chunk-data-no-crlf \
 #   fstat-failed             fstat(2) failing on a descriptor open(2) just
 #                            returned
 REFUSALS_ABSENT = body-buffer-full decoded-target-too-long \
-	docroot-prefix-partial \
 	docroot-too-long fstat-failed joined-too-long open-missing \
 	resolved-too-long
 

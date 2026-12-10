@@ -76,6 +76,15 @@ mkfifo "$R/fifo" 2>/dev/null || true
 # nor ENOTDIR, so it is the 403 branch of the resolver's realpath failure
 # and not the 404 one. An unreadable regular file passes realpath(3) and
 # fails open(2) with EACCES, which is the 403 branch there.
+# A sibling directory whose name begins with the document root's name, and a
+# symlink to it from inside the root. The containment check is a string
+# prefix plus a boundary test, and the boundary test is what refuses this:
+# "$TD/rootx/secret.txt" begins with "$TD/root" and is not inside it. This is
+# the shape that serves /var/www-secret to a server rooted at /var/www.
+mkdir -p "$TD/rootx"
+printf '%s\n' "$SECRET" > "$TD/rootx/secret.txt"
+ln -s "$TD/rootx" "$R/sibling"
+
 ln -s loop2 "$R/loop1"
 ln -s loop1 "$R/loop2"
 printf 'unreadable\n' > "$R/noperm.txt"
@@ -550,7 +559,7 @@ terr 'redirect: /nodir/ is still 403' 403 'Forbidden' /nodir/
 # tdeny calls this file holds, written down, because "at least 20" was the
 # first version and the file holds 26: six attacks could be deleted and the
 # grep would still report that the secret was never served.
-DENY_WANT=26
+DENY_WANT=27
 DENY_N=0
 DENY_IN=0
 tdeny() {
@@ -610,6 +619,12 @@ tdeny 'encoded DEL'            400 /ok%7f.txt
 tdeny 'symlink to a file outside' 403 /escape
 tdeny 'symlink to a dir outside'  403 /escapedir/secret.txt
 tdeny 'symlink dir, dir listing'  403 /escapedir/
+# The boundary of the containment check, not the prefix. A directory called
+# "rootx" beside a document root called "root" matches the prefix and is
+# outside the root, and this is the only assertion that distinguishes the
+# two halves of that check: deleting the prefix comparison fails several of
+# the assertions above, deleting the boundary test fails only this one.
+tdeny 'sibling dir, prefix only'  403 /sibling/secret.txt
 
 # Never a dotfile, even though both of these are readable and inside root.
 tstatus 'deny: dotfile'          403 /.hidden
@@ -2260,7 +2275,7 @@ else bad 'server: still running' "it died; stderr: $(cat "$TD/log")"; fi
 # This is a floor and not an equality, so the loris section failing to start
 # its second server -- 1 assertion where there are otherwise 9 -- is reported
 # once by the assertion that noticed, not twice.
-TOTAL=347
+TOTAL=348
 _tot=$((pass + fail + skip))
 printf '\nsuite: %d assertions ran, this file holds %d\n' "$_tot" "$TOTAL"
 if [ "$_tot" -lt "$TOTAL" ]; then

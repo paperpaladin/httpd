@@ -626,3 +626,18 @@ existed at that point.
             root and says so in the README rather than skipping quietly.
             Watched red by collapsing both refusals onto their 404 branch:
             two failures, one each.
+
+- [x] The containment check's boundary, which nothing had provoked.
+      why: the check is a prefix comparison and then a test that the
+      character after the prefix is `/` or the end of the string. Every
+      containment assertion in the suite went through the prefix half. The
+      second half is what refuses a sibling directory whose name starts with
+      the document root's name, which is `/var/www-secret` against a server
+      rooted at `/var/www`.
+      done: 1 assertion, 347 -> 348, and 53 of 61 to 54 of 61. A directory
+            `rootx` beside the root `root`, holding the secret, reached
+            through a symlink inside the root. Watched red by deleting the
+            boundary test: two failures, the new assertion and the
+            corpus-wide grep for the secret, so the file outside the root
+            really was served. The same deletion before this assertion
+            existed left 346 passed, 0 failed.
