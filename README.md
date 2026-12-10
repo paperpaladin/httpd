@@ -570,15 +570,15 @@ That floor was 150 for as long as the run produced 235, which is 84
 curl-driven assertions of slack. Measured: delete every `tctype` and
 `tstatus` line, 70 assertions, lower `TOTAL` to match, and the gate prints
 `ok  stub: 165 of this suite's assertions are curl comparisons` and `make
-test` is green. The floor is the figure the run produces now, 247.
+test` is green. The floor is the figure the run produces now, 248.
 Growth in the curl-driven set raises the red count and passes; growth in the
 set that needs no curl hits the exact ceiling below instead.
 
-### How many of the 348 are curl comparisons
+### How many of the 350 are curl comparisons
 
-247. The stand-in run is the measurement: an assertion that goes red when
+248. The stand-in run is the measurement: an assertion that goes red when
 curl says nothing had curl for an oracle, and one that stays green did not.
-101 stay green, and that number is now a ceiling in the Makefile rather than a
+102 stay green, and that number is now a ceiling in the Makefile rather than a
 figure nobody read:
 
 | What survives a curl that says nothing | How many |
@@ -589,7 +589,7 @@ figure nobody read:
 | `head:` and `cond:` and `range:`, counting bytes on the wire after a `raw.py` request | 4 |
 | `conc:`, five aborted transfers and `/proc/PID/status` for SIGPIPE | 2 |
 | `ifrange:`, a `cmp(1)` of a partial file curl was required not to touch | 1 |
-| `stderr:`, one per server's log, and `server:`, a `kill -0` | 4 |
+| `stderr:`, one per server's log, and `server:`, a `kill -0` | 5 |
 | `zero:`, a silent connection reaped by a `-t 0` server | 1 |
 | `ctype:`, the entry count of the MIME table against `httpd.c` | 1 |
 
@@ -597,12 +597,12 @@ None of those is vacuous, but nothing was stopping the number from growing.
 The gate fails if it does, and it lists what survived so the new one can be
 named. Watched with a planted assertion of exactly the audited shape, two
 `sed` lookups of a field that is in no response compared to each other: the
-run reports 102 against a ceiling of 101 and prints `bogus: two absences agree`
+run reports 103 against a ceiling of 102 and prints `bogus: two absences agree`
 in the list.
 
 The table itself is the claim and the ceiling is only its total, which
 cannot report a swap: one assertion losing its curl while another gains one
-leaves 101 either way. Measured, by rewriting one `raw:` case as a `tstatus`
+leaves 102 either way. Measured, by rewriting one `raw:` case as a `tstatus`
 and one `tstatus` as a test of the fixture on disk. The survivors became
 `raw:63 root:1`, the total did not move, and the gate said `ok`. It compares
 the per-prefix counts against the same list as the table now, so that swap
@@ -623,7 +623,7 @@ in which they did not run.
 curl exits 2 and prints the name of an option it does not know, so that is
 what the skip asks about now. Both branches were watched: with a stand-in
 that rejects only `--etag-save` and execs the real curl otherwise, the run is 337
-passed and 2 skipped and the total is still 348; with the stand-in that
+passed and 2 skipped and the total is still 350; with the stand-in that
 says nothing, the two are failures and the run has no skips in it at all.
 
 ### What a clone gets
@@ -634,22 +634,22 @@ seed, and the twelve typed files. Nothing is read from this machine, nothing
 from `$HOME`, and the only path outside the repository that is opened is
 `/proc/PID/status` for the server the suite started a moment earlier.
 Measured, not assumed: a `git clone` into an empty directory, `make`, `make
-test`, 348 passed, 0 failed, 0 skipped, the same figures as here.
+test`, 350 passed, 0 failed, 0 skipped, the same figures as here.
 
-With `file(1)` absent from `PATH` it is 344 passed, 4 skipped, and the four
+With `file(1)` absent from `PATH` it is 346 passed, 4 skipped, and the four
 skips are printed and counted. That is the only oracle whose absence reduces
 the run, and it is one of six.
 
 The arithmetic is now asserted rather than left for a reader to check. The
 suite prints how many assertions it reached and fails if that is fewer than
-the 348 the file holds, because a skip keeps the total and a deleted
+the 350 the file holds, because a skip keeps the total and a deleted
 assertion does not. Watched both ways: with `file(1)` hidden the run is 335
-passed and 4 skipped and the total is still 348, and with the four `skipt`
-lines deleted as well it is 344 and red.
+passed and 4 skipped and the total is still 350, and with the four `skipt`
+lines deleted as well it is 346 and red.
 
 ## The refusal surface, and how much of it the suite provokes
 
-54 of 61.
+55 of 61.
 
 Every 4xx and 5xx in `httpd.c` is decided at exactly one place. Under
 `-DHTTPD_REFUSALS` each of those places writes its own name to the file named
@@ -661,7 +661,7 @@ anything, and one of the 47 turned out to be a refusal of a request that has
 to be answered: see below.
 
 That matters here for a reason already in this repository's record. Most of
-the 348 assertions are refusals, and a refusal nothing provokes is a refusal
+the 350 assertions are refusals, and a refusal nothing provokes is a refusal
 nobody has checked is a refusal. Two framing bugs have been found in this
 server already, and the 400 for a bare-LF request was written after an
 LF-only request turned out to get no response at all.
@@ -688,6 +688,16 @@ All five were watched. The last is the one the gate exists to survive: with
 both halves deleted the lists agree with the source and with each other, and
 what fails is the assertion that provokes the refusal, which is the suite
 doing its ordinary job.
+
+One needed a document root of its own. `resolve()` joins the root and each
+path segment into a `PATH_MAX` buffer and answers 414 when that does not
+fit, and with a root of a few dozen characters the target would have to be
+longer than `MAXTARGET` to reach it, which `parse_reqline` refuses first. So
+there is a fourth server in the suite now, rooted 2.5KB deep, and a
+2047-character target against it. Watched red by ignoring the truncation
+`snprintf` reports: the request is answered 403 instead, because the
+truncated path is then resolved and refused for a different reason, with the
+control request on the same server still 200.
 
 One is the containment check's boundary, and it is the one that found
 something. The check is a string prefix and then a test that the next
@@ -844,7 +854,7 @@ source naming its upgrade path)
 
   Watched red with the fix reverted, by making the shrink a no-op: the first
   row becomes exit 0 with no reports. The whole suite passes under
-  `-DHTTPD_EXACT_IN` as well as without it, 348 either way, so the flag is
+  `-DHTTPD_EXACT_IN` as well as without it, 350 either way, so the flag is
   not a second code path with its own behaviour.
 
   What this does not reach is the `out[65536]` response buffer, which has

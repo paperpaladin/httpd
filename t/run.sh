@@ -2208,6 +2208,61 @@ else
 fi
 
 # ---------------------------------------------------------------------------
+# 15c. a document root long enough that the join overflows PATH_MAX
+#
+# resolve() builds docroot + "/" + segment into a PATH_MAX buffer and answers
+# 414 when that does not fit. With a root of a few dozen characters, which is
+# every other server in this suite, the target would have to be longer than
+# MAXTARGET to get there, and parse_reqline refuses that first -- so the
+# refusal could not fire at any input this suite could send. It needs a root
+# of its own: thirteen components of 190 characters, about 2.5KB, and then a
+# 2047-character target reaches the limit from the other side.
+#
+# This is the last of the fifteen refusals the first refusal-surface
+# measurement found unprovoked that any request can reach at all.
+# ---------------------------------------------------------------------------
+DEEP="$TD/deep"
+i=0
+while [ "$i" -lt 13 ]; do
+	DEEP="$DEEP/$(python3 -c 'print("d" * 190, end="")')"
+	i=$((i + 1))
+done
+mkdir -p "$DEEP"
+printf 'deep ok\n' > "$DEEP/ok.txt"
+"$HTTPD" -r "$DEEP" -t 5 >"$TD/port4" 2>"$TD/log4" &
+SRV4=$!
+trap 'kill "$SRV" "$SRV2" "$SRV3" "$SRV4" 2>/dev/null
+      wait "$SRV" "$SRV2" "$SRV3" "$SRV4" 2>/dev/null' EXIT INT TERM
+PORT4=
+i=0
+while [ "$i" -lt 100 ]; do
+	PORT4=$(sed -n 's/^listening [0-9.]*:\([0-9][0-9]*\)$/\1/p' "$TD/port4")
+	[ -n "$PORT4" ] && break
+	sleep 0.05
+	i=$((i + 1))
+done
+if [ -z "$PORT4" ]; then
+	bad 'deep: a server with a 2.5KB root started' "$(cat "$TD/log4")"
+else
+	_long=$(python3 -c 'print("a" * 2047, end="")')
+	_st=$(curl --http1.1 -sS --max-time "$MT" -o "$TD/b" \
+	           -w '%{http_code}' "http://127.0.0.1:$PORT4/$_long" \
+	           2>"$TD/curlerr") || _st="curl-exit-$?"
+	# The control is the same server answering an ordinary request, so a
+	# 414 cannot be this server failing to serve anything at all.
+	_ok=$(curl --http1.1 -sS --max-time "$MT" -o "$TD/b2" \
+	           -w '%{http_code}' "http://127.0.0.1:$PORT4/ok.txt" \
+	           2>>"$TD/curlerr") || _ok="curl-exit-$?"
+	if [ "$_st" = 414 ] && [ "$_ok" = 200 ]; then
+		ok 'deep: root plus target past PATH_MAX is 414'
+	else
+		bad 'deep: root plus target past PATH_MAX is 414' \
+		    "the long target gave [$_st], /ok.txt gave [$_ok]" \
+		    "$(cat "$TD/curlerr")"
+	fi
+fi
+
+# ---------------------------------------------------------------------------
 # 16. nothing on stderr
 #
 # Under `make test-asan` this is where a sanitizer report lands, and a report
@@ -2239,6 +2294,7 @@ tquiet() {
 tquiet 'the -t 5 server' "$TD/log"
 tquiet 'the -t 1 server' "$TD/log2"
 tquiet 'the -t 0 server' "$TD/log3"
+tquiet 'the deep-root server' "$TD/log4"
 
 # ---------------------------------------------------------------------------
 # the server is still alive after everything above
@@ -2275,7 +2331,7 @@ else bad 'server: still running' "it died; stderr: $(cat "$TD/log")"; fi
 # This is a floor and not an equality, so the loris section failing to start
 # its second server -- 1 assertion where there are otherwise 9 -- is reported
 # once by the assertion that noticed, not twice.
-TOTAL=348
+TOTAL=350
 _tot=$((pass + fail + skip))
 printf '\nsuite: %d assertions ran, this file holds %d\n' "$_tot" "$TOTAL"
 if [ "$_tot" -lt "$TOTAL" ]; then

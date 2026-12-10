@@ -641,3 +641,20 @@ existed at that point.
             corpus-wide grep for the secret, so the file outside the root
             really was served. The same deletion before this assertion
             existed left 346 passed, 0 failed.
+
+- [x] A document root deep enough to reach the 414 from the join.
+      why: the last of the fifteen unprovoked refusals that any request can
+      reach. `resolve()` answers 414 when the root plus a segment does not
+      fit in `PATH_MAX`, and against a short root that needs a target longer
+      than `MAXTARGET`, which `parse_reqline` refuses one function earlier.
+      The refusal was unreachable from this suite rather than from the
+      program.
+      done: 2 assertions, 348 -> 350, and 54 of 61 to 55 of 61. A fourth
+            server, rooted thirteen 190-character components deep, and a
+            2047-character target, with an ordinary request to the same
+            server as the control so that a 414 cannot be the deep server
+            failing to serve anything. Its log is checked for silence like
+            the other three. Watched red by ignoring what `snprintf` reports
+            about truncation: the answer becomes 403, since the truncated
+            path is resolved and refused for another reason, and the control
+            stays 200.

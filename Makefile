@@ -70,10 +70,10 @@ test: all
 # nothing reads. So the survivors are counted per name prefix and compared
 # against the list below, which is where "nothing here is vacuous" is
 # actually recorded.
-STUB_FLOOR = 247
-STUB_CEIL  = 101
+STUB_FLOOR = 248
+STUB_CEIL  = 102
 STUB_WHO = conc:2 cond:1 ctype:1 head:2 ifrange:1 loris:8 pipeline:5 \
-           range:1 raw:75 server:1 stderr:3 zero:1
+           range:1 raw:75 server:1 stderr:4 zero:1
 STUB = exit 0
 
 test-stub: all
@@ -181,7 +181,8 @@ REFUSALS_PROVOKED = bare-lf chunk-body-too-large chunk-data-no-crlf \
 	clen-out-of-range dir-no-index docroot-prefix-partial \
 	field-embedded-crlf \
 	field-name-not-tchar field-no-colon field-obs-fold header-section-nul \
-	header-section-too-large host-missing host-twice method-not-allowed \
+	header-section-too-large host-missing host-twice joined-too-long \
+	method-not-allowed \
 	method-not-tchar not-regular-file open-denied outside-docroot \
 	pct-control-byte \
 	pct-not-hex pct-nul range-first-overflow range-first-past-end \
@@ -196,8 +197,6 @@ REFUSALS_PROVOKED = bare-lf chunk-body-too-large chunk-data-no-crlf \
 # each one would take. Seven of them have since been driven; the first
 # measurement and what closed each is in README.md.
 #
-#   joined-too-long          a document root long enough that root plus
-#                            target passes PATH_MAX
 #   body-buffer-full         nothing: the drainer returns 0 only with at
 #                            most INBUF/2 bytes buffered, so a full buffer
 #                            cannot reach it
@@ -211,8 +210,7 @@ REFUSALS_PROVOKED = bare-lf chunk-body-too-large chunk-data-no-crlf \
 #   fstat-failed             fstat(2) failing on a descriptor open(2) just
 #                            returned
 REFUSALS_ABSENT = body-buffer-full decoded-target-too-long \
-	docroot-too-long fstat-failed joined-too-long open-missing \
-	resolved-too-long
+	docroot-too-long fstat-failed open-missing resolved-too-long
 
 test-refusals: httpd.c
 	@$(CC) $(CFLAGS) -DHTTPD_REFUSALS -o httpd-ref httpd.c $(LDFLAGS)
