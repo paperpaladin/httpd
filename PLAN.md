@@ -563,3 +563,24 @@ existed at that point.
             deleted together with its list entry -- the last fails because
             the assertion that provokes it goes red, which is the suite doing
             its ordinary job and the answer to the sqlr hazard.
+
+- [x] HTTP/1.9 was answered 505, which refuses a request that has to be
+      answered.
+      why: the first thing the refusal enumeration asked of each refusal was
+      which request provokes it, and for this one the answer was a raw
+      request asserting the wrong status code. RFC 9110 6.2 says a recipient
+      that implements the major version SHOULD process a higher minor version
+      as the highest minor version it is conformant with; 15.6.6 says 505 is
+      about the major version. Both sides of the RFC say the same thing and
+      the program said otherwise.
+      done: the minor version is clamped to 1 and the request is served,
+            339 -> 340. Two assertions where there was one: the status, and
+            that the response is persistent, which is what distinguishes
+            "processed as HTTP/1.1" from "processed as HTTP/1.0" -- a clamp
+            to 0 passes the first and fails the second. 505 is still
+            answered for a major version other than 1, which is the case
+            15.6.6 describes and which the suite has already.
+            The refusal surface goes 47 of 62 to 46 of 61: the fix deletes a
+            refusal, and the deletion failed the gate until its line in the
+            Makefile's list was removed as well, which is the direction that
+            check exists for.

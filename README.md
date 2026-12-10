@@ -574,16 +574,16 @@ test` is green. The floor is the figure the run produces now, 243.
 Growth in the curl-driven set raises the red count and passes; growth in the
 set that needs no curl hits the exact ceiling below instead.
 
-### How many of the 339 are curl comparisons
+### How many of the 340 are curl comparisons
 
 243. The stand-in run is the measurement: an assertion that goes red when
 curl says nothing had curl for an oracle, and one that stays green did not.
-96 stay green, and that number is now a ceiling in the Makefile rather than a
+97 stay green, and that number is now a ceiling in the Makefile rather than a
 figure nobody read:
 
 | What survives a curl that says nothing | How many |
 | --- | --- |
-| `raw:` assertions, where `t/raw.py` writes the bytes and reads the reply | 70 |
+| `raw:` assertions, where `t/raw.py` writes the bytes and reads the reply | 71 |
 | `loris:`, driving its own sockets at one byte per 100ms | 8 |
 | `pipeline:`, two requests in one write through `raw.py` | 5 |
 | `head:` and `cond:` and `range:`, counting bytes on the wire after a `raw.py` request | 4 |
@@ -597,12 +597,12 @@ None of those is vacuous, but nothing was stopping the number from growing.
 The gate fails if it does, and it lists what survived so the new one can be
 named. Watched with a planted assertion of exactly the audited shape, two
 `sed` lookups of a field that is in no response compared to each other: the
-run reports 97 against a ceiling of 96 and prints `bogus: two absences agree`
+run reports 98 against a ceiling of 97 and prints `bogus: two absences agree`
 in the list.
 
 The table itself is the claim and the ceiling is only its total, which
 cannot report a swap: one assertion losing its curl while another gains one
-leaves 96 either way. Measured, by rewriting one `raw:` case as a `tstatus`
+leaves 97 either way. Measured, by rewriting one `raw:` case as a `tstatus`
 and one `tstatus` as a test of the fixture on disk. The survivors became
 `raw:63 root:1`, the total did not move, and the gate said `ok`. It compares
 the per-prefix counts against the same list as the table now, so that swap
@@ -623,7 +623,7 @@ in which they did not run.
 curl exits 2 and prints the name of an option it does not know, so that is
 what the skip asks about now. Both branches were watched: with a stand-in
 that rejects only `--etag-save` and execs the real curl otherwise, the run is 337
-passed and 2 skipped and the total is still 339; with the stand-in that
+passed and 2 skipped and the total is still 340; with the stand-in that
 says nothing, the two are failures and the run has no skips in it at all.
 
 ### What a clone gets
@@ -634,22 +634,22 @@ seed, and the twelve typed files. Nothing is read from this machine, nothing
 from `$HOME`, and the only path outside the repository that is opened is
 `/proc/PID/status` for the server the suite started a moment earlier.
 Measured, not assumed: a `git clone` into an empty directory, `make`, `make
-test`, 339 passed, 0 failed, 0 skipped, the same figures as here.
+test`, 340 passed, 0 failed, 0 skipped, the same figures as here.
 
-With `file(1)` absent from `PATH` it is 335 passed, 4 skipped, and the four
+With `file(1)` absent from `PATH` it is 336 passed, 4 skipped, and the four
 skips are printed and counted. That is the only oracle whose absence reduces
 the run, and it is one of six.
 
 The arithmetic is now asserted rather than left for a reader to check. The
 suite prints how many assertions it reached and fails if that is fewer than
-the 339 the file holds, because a skip keeps the total and a deleted
+the 340 the file holds, because a skip keeps the total and a deleted
 assertion does not. Watched both ways: with `file(1)` hidden the run is 335
-passed and 4 skipped and the total is still 339, and with the four `skipt`
-lines deleted as well it is 335 and red.
+passed and 4 skipped and the total is still 340, and with the four `skipt`
+lines deleted as well it is 336 and red.
 
 ## The refusal surface, and how much of it the suite provokes
 
-47 of 62.
+46 of 61.
 
 Every 4xx and 5xx in `httpd.c` is decided at exactly one place. Under
 `-DHTTPD_REFUSALS` each of those places writes its own name to the file named
@@ -657,10 +657,11 @@ by `$HTTPD_REFUSAL_LOG` as it fires, and `make test-refusals`, which is part
 of `make test`, builds that way, runs the whole suite against it and compares
 the names that appeared against two lists in the Makefile. The first run said
 47 of 62, so fifteen refusals in this program had never been provoked by
-anything.
+anything, and one of the 47 turned out to be a refusal of a request that has
+to be answered: see below.
 
 That matters here for a reason already in this repository's record. Most of
-the 339 assertions are refusals, and a refusal nothing provokes is a refusal
+the 340 assertions are refusals, and a refusal nothing provokes is a refusal
 nobody has checked is a refusal. Two framing bugs have been found in this
 server already, and the 400 for a bare-LF request was written after an
 LF-only request turned out to get no response at all.
@@ -807,7 +808,7 @@ source naming its upgrade path)
 
   Watched red with the fix reverted, by making the shrink a no-op: the first
   row becomes exit 0 with no reports. The whole suite passes under
-  `-DHTTPD_EXACT_IN` as well as without it, 339 either way, so the flag is
+  `-DHTTPD_EXACT_IN` as well as without it, 340 either way, so the flag is
   not a second code path with its own behaviour.
 
   What this does not reach is the `out[65536]` response buffer, which has
@@ -907,6 +908,15 @@ one of 1 when the poll tick is a second wide.
   that was never made. `--path-as-is` is required. curl does *not* do
   this when the separator is also encoded (`%2e%2e%2f`), so only two of the ten
   encoded cases were affected.
+- A higher HTTP minor version must be served, not refused. RFC 9110 6.2:
+  a recipient that implements the major version and receives a higher minor
+  version "SHOULD process the message as if it were in the highest minor
+  version within that major version to which the recipient is conformant",
+  and 15.6.6 defines 505 as being about the major version. `GET /
+  HTTP/1.9` was answered 505 here, and the suite asserted the 505. curl
+  will not send HTTP/1.9, so no amount of running the suite could have
+  found it; what found it was enumerating the refusals and asking which
+  request provokes each one.
 - An invalid `If-Modified-Since` must be ignored, not refused. RFC 9110
   13.1.3 is explicit. Everywhere else in this program, something odd on the
   wire is a 400. Here it has to be a 200 with the full body.

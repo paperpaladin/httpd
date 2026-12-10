@@ -71,9 +71,9 @@ test: all
 # against the list below, which is where "nothing here is vacuous" is
 # actually recorded.
 STUB_FLOOR = 243
-STUB_CEIL  = 96
+STUB_CEIL  = 97
 STUB_WHO = conc:2 cond:1 ctype:1 head:2 ifrange:1 loris:8 pipeline:5 \
-           range:1 raw:70 server:1 stderr:3 zero:1
+           range:1 raw:71 server:1 stderr:3 zero:1
 STUB = exit 0
 
 test-stub: all
@@ -186,8 +186,7 @@ REFUSALS_PROVOKED = bare-lf chunk-body-too-large chunk-data-no-crlf \
 	segment-dotdot segment-dotfile target-control-byte \
 	target-empty-or-space target-network-path target-not-origin-form \
 	target-too-long te-not-chunked te-twice te-with-clen \
-	version-major-not-1 version-malformed version-minor-too-high \
-	version-not-http
+	version-major-not-1 version-malformed version-not-http
 
 # The fifteen nothing provoked, and what each one would take.
 #

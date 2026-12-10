@@ -356,7 +356,19 @@ static int parse_reqline(char *line, struct req *r)
 	if (v[5] != '1')
 		return REFUSE("version-major-not-1", 505);
 	r->minor = v[7] - '0';
-	if (r->minor > 1) return REFUSE("version-minor-too-high", 505);
+	/* A higher MINOR version is not a refusal. RFC 9110 6.2: "A recipient
+	 * that receives a message with a major version number that it
+	 * implements and a minor version number higher than what it
+	 * implements SHOULD process the message as if it were in the highest
+	 * minor version within that major version to which the recipient is
+	 * conformant." 15.6.6 agrees from the other side: 505 is about the
+	 * MAJOR version the server will not serve. This answered HTTP/1.9
+	 * with 505, which is a refusal of a request a conforming server has
+	 * to answer, and the assertion for it had the wrong number in it.
+	 * Found by enumerating the refusals rather than by a request: curl
+	 * will not send HTTP/1.9. */
+	if (r->minor > 1)
+		r->minor = 1;
 	return 0;
 }
 

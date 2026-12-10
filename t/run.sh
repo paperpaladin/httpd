@@ -304,7 +304,20 @@ traw 'version not HTTP/'          400 "GET / FTP/1.1\r\nHost: x\r\n\r\n"
 traw 'version HTTP/1.1x'          400 "GET / HTTP/1.1x\r\nHost: x\r\n\r\n"
 traw 'version HTTP/11'            400 "GET / HTTP/11\r\nHost: x\r\n\r\n"
 traw 'version HTTP/2.0'           505 "GET / HTTP/2.0\r\nHost: x\r\n\r\n"
-traw 'version HTTP/1.9'           505 "GET / HTTP/1.9\r\nHost: x\r\n\r\n"
+# A higher minor version is served, not refused. RFC 9110 6.2 says a
+# recipient that implements the major version SHOULD process it as the
+# highest minor version it is conformant with, and 15.6.6 says 505 is about
+# the major version. This asserted 505 until the refusal enumeration asked
+# which request provoked each refusal and this one turned out to be a refusal
+# of something that must be answered. The second line is what says "as
+# HTTP/1.1" rather than merely "not refused": 1.1 is persistent by default
+# and 1.0 is not, so a clamp to 0 would pass the first assertion and fail
+# this one.
+traw 'version HTTP/1.9 is served'  200 "GET / HTTP/1.9\r\nHost: x\r\n\r\n"
+if grep -qi '^Connection: keep-alive' "$TD/raw"; then
+	ok 'raw: HTTP/1.9 is processed as HTTP/1.1'
+else bad 'raw: HTTP/1.9 is processed as HTTP/1.1' \
+         "no persistent Connection in [$(head -c 200 "$TD/raw")]"; fi
 traw 'method with a bad char'     400 "GE{T} / HTTP/1.1\r\nHost: x\r\n\r\n"
 traw 'empty method'               400 " / HTTP/1.1\r\nHost: x\r\n\r\n"
 
@@ -2195,7 +2208,7 @@ else bad 'server: still running' "it died; stderr: $(cat "$TD/log")"; fi
 # This is a floor and not an equality, so the loris section failing to start
 # its second server -- 1 assertion where there are otherwise 9 -- is reported
 # once by the assertion that noticed, not twice.
-TOTAL=339
+TOTAL=340
 _tot=$((pass + fail + skip))
 printf '\nsuite: %d assertions ran, this file holds %d\n' "$_tot" "$TOTAL"
 if [ "$_tot" -lt "$TOTAL" ]; then
