@@ -736,6 +736,14 @@ buffer. The first two are next to cases that were already there and reach a
 different branch from them, which is the sort of thing a count of status
 codes cannot see.
 
+Three sets that are all empty compare equal, so the gate has a floor under
+the number of tags in the source as well. Without it, emptying both lists
+and taking the names out of `httpd.c` prints `ok refusals: [0] of [0]
+refusals in httpd.c were provoked by the suite`, which is `tarx`'s hole in
+this collection: `comm` against a file the extractor never wrote printed
+nothing and three checks passed having compared nothing. With the floor it
+prints `[0] tags in httpd.c, floor is 61`. Both measured.
+
 Five of the fifteen cannot be provoked by any request, and they are not
 exempted quietly: each is named in the Makefile with what it would take.
 `body-buffer-full` is dead code, because the body drainer returns "not yet"

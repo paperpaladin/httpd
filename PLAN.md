@@ -685,3 +685,13 @@ existed at that point.
             socket just bound and `poll(2)` on a set this program built. No
             argument arranges any of them, and they are named in the suite
             rather than left out of the count.
+
+- [x] A floor under the refusal gate, because three empty sets compare
+      equal.
+      done: the gate's three-way comparison is satisfied by a source with no
+            refusals in it and two empty lists, which is `tarx`'s hole:
+            `comm` against a file nothing wrote printed nothing and three of
+            its checks passed having compared nothing. Measured here rather
+            than reasoned about: emptying both lists and stripping the tags
+            out of httpd.c printed `ok refusals: [0] of [0]`, and with the
+            floor it prints `[0] tags in httpd.c, floor is 61`.

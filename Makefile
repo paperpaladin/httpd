@@ -174,6 +174,14 @@ test-maxconn: httpd.c
 # The source is also checked for a repeated name. `jrnl` had one entry twice
 # in a list of required constructs and the check was satisfied twice over,
 # which read as one more construct covered than there were constructs.
+#
+# And there is a floor under the number of tags in the source, which the two
+# lists cannot supply: emptying BOTH of them agrees with a source that has no
+# refusals in it at all, and three sets that are all empty compare equal.
+# That is `tarx`'s hole, where `comm` against a file the extractor never
+# wrote printed nothing and three checks passed having compared nothing. The
+# floor is the measured figure, so it moves deliberately.
+REFUSALS_FLOOR = 61
 REFUSALS_PROVOKED = bare-lf chunk-body-too-large chunk-data-no-crlf \
 	chunk-not-hex chunk-overflow chunk-size-digits chunk-size-empty \
 	chunk-size-line-long chunk-size-no-crlf chunk-trailer-long \
@@ -229,6 +237,9 @@ test-refusals: httpd.c
 	if [ "$$rc" != 0 ]; then \
 		echo "FAIL  refusals: the suite is red against the tagged build"; \
 		grep '^FAIL' $$d/out | sed 's/^/      | /'; rm -rf $$d; exit 1; \
+	elif [ "$$n" -lt $(REFUSALS_FLOOR) ]; then \
+		echo "FAIL  refusals: [$$n] tags in httpd.c, floor is $(REFUSALS_FLOOR)"; \
+		rm -rf $$d; exit 1; \
 	elif ! cmp -s $$d/raw $$d/src; then \
 		echo "FAIL  refusals: httpd.c uses one tag twice"; \
 		uniq -d $$d/raw | sed 's/^/      | /'; rm -rf $$d; exit 1; \
