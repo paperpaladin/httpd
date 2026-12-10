@@ -17,6 +17,7 @@ test: all
 	@$(MAKE) --no-print-directory test-stub
 	@$(MAKE) --no-print-directory test-maxconn
 	@$(MAKE) --no-print-directory overread
+	@$(MAKE) --no-print-directory test-refusals
 	@t/run.sh
 
 # The suite's own witness, and it runs as part of `make test` because a
@@ -143,6 +144,119 @@ test-maxconn: httpd.c
 		grep '^FAIL' $$d/out | sed 's/^/      | /'; rm -rf $$d; exit 1; \
 	fi
 
+# The refusal surface, enumerated out of the source and compared against what
+# the suite provoked.
+#
+# Every 4xx and 5xx in httpd.c is decided at exactly one place, and under
+# -DHTTPD_REFUSALS each of those places writes its own name into
+# $HTTPD_REFUSAL_LOG when it fires. This builds that way, runs the whole
+# suite against it, and compares three sets: the names in the source, the
+# names in the two lists below, and the names that actually appeared.
+#
+# The reason for doing it at all is in this repository's record. The suite
+# has 339 assertions and most of them are refusals, and a refusal no request
+# provokes is a refusal nobody has checked is a refusal. Two framing bugs
+# have been found here already, and the 400 for a bare-LF request was added
+# after an LF-only request turned out to get no response at all.
+#
+# First measurement: 47 of 62. The fifteen that nothing provoked are below
+# with what each one needs.
+#
+# The comparison runs in both directions on purpose, because the cheapest way
+# to green a red coverage run is to delete the error path and its line in the
+# written-down list. `sqlr` in this collection measured that: it passed. So a
+# name in the source that is in neither list fails the run, a name in a list
+# that is not in the source fails it, a name in PROVOKED that nothing
+# provoked fails it, and a name in ABSENT that something DID provoke fails it
+# too -- that last one is how a tag moves from one list to the other, as a
+# deliberate edit rather than a quiet one.
+#
+# The source is also checked for a repeated name. `jrnl` had one entry twice
+# in a list of required constructs and the check was satisfied twice over,
+# which read as one more construct covered than there were constructs.
+REFUSALS_PROVOKED = bare-lf chunk-body-too-large chunk-data-no-crlf \
+	chunk-not-hex chunk-overflow chunk-size-empty chunk-size-line-long \
+	clen-body-too-large clen-conflicting clen-not-digits \
+	clen-out-of-range dir-no-index field-embedded-crlf \
+	field-name-not-tchar field-no-colon field-obs-fold header-section-nul \
+	header-section-too-large host-missing host-twice method-not-allowed \
+	method-not-tchar not-regular-file outside-docroot pct-control-byte \
+	pct-not-hex pct-nul range-first-past-end range-multiple \
+	range-suffix-zero reqline-no-version request-timeout resolve-missing \
+	segment-dotdot segment-dotfile target-control-byte \
+	target-empty-or-space target-network-path target-not-origin-form \
+	target-too-long te-not-chunked te-twice te-with-clen \
+	version-major-not-1 version-malformed version-minor-too-high \
+	version-not-http
+
+# The fifteen nothing provoked, and what each one would take.
+#
+#   reqline-no-sp            a request line with no space in it at all
+#   chunk-size-no-crlf       over 80 bytes of chunk size and no CRLF yet
+#   chunk-size-digits        17 hex digits of chunk size, leading zeros
+#   chunk-trailer-long       a trailer field longer than half the buffer
+#   range-first-overflow     a first-byte-pos that overflows long long
+#   open-denied              a mode 000 file inside the root
+#   resolve-denied           a mode 000 directory inside the root
+#   docroot-prefix-partial   a symlink to a sibling directory whose name
+#                            starts with the document root's name
+#   joined-too-long          a document root long enough that root plus
+#                            target passes PATH_MAX
+#   body-buffer-full         nothing: the drainer returns 0 only with at
+#                            most INBUF/2 bytes buffered, so a full buffer
+#                            cannot reach it
+#   decoded-target-too-long  nothing: percent-decoding never grows a string
+#                            and parse_reqline already refuses a target
+#                            longer than the buffer this bounds
+#   docroot-too-long         nothing: docroot came out of realpath(3) into a
+#                            PATH_MAX buffer
+#   resolved-too-long        nothing: so did the path this bounds
+#   open-missing             a file deleted between realpath(3) and open(2)
+#   fstat-failed             fstat(2) failing on a descriptor open(2) just
+#                            returned
+REFUSALS_ABSENT = body-buffer-full chunk-size-digits chunk-size-no-crlf \
+	chunk-trailer-long decoded-target-too-long docroot-prefix-partial \
+	docroot-too-long fstat-failed joined-too-long open-denied \
+	open-missing range-first-overflow reqline-no-sp resolve-denied \
+	resolved-too-long
+
+test-refusals: httpd.c
+	@$(CC) $(CFLAGS) -DHTTPD_REFUSALS -o httpd-ref httpd.c $(LDFLAGS)
+	@d=`mktemp -d`; : >$$d/tags; \
+	grep -o 'REFUSE("[a-z0-9-]*"' httpd.c \
+	  | sed 's/^REFUSE("//; s/"$$//' | LC_ALL=C sort >$$d/raw; \
+	LC_ALL=C sort -u $$d/raw >$$d/src; \
+	printf '%s %s\n' '$(REFUSALS_PROVOKED)' '$(REFUSALS_ABSENT)' \
+	  | tr ' ' '\n' | sed '/^$$/d' | LC_ALL=C sort -u >$$d/want; \
+	printf '%s\n' '$(REFUSALS_PROVOKED)' \
+	  | tr ' ' '\n' | sed '/^$$/d' | LC_ALL=C sort -u >$$d/prov; \
+	HTTPD_REFUSAL_LOG=$$d/tags t/run.sh $(CURDIR)/httpd-ref \
+		>$$d/out 2>&1; rc=$$?; \
+	LC_ALL=C sort -u $$d/tags >$$d/got; \
+	n=`wc -l <$$d/src`; m=`wc -l <$$d/got`; p=`wc -l <$$d/prov`; \
+	if [ "$$rc" != 0 ]; then \
+		echo "FAIL  refusals: the suite is red against the tagged build"; \
+		grep '^FAIL' $$d/out | sed 's/^/      | /'; rm -rf $$d; exit 1; \
+	elif ! cmp -s $$d/raw $$d/src; then \
+		echo "FAIL  refusals: httpd.c uses one tag twice"; \
+		uniq -d $$d/raw | sed 's/^/      | /'; rm -rf $$d; exit 1; \
+	elif ! cmp -s $$d/src $$d/want; then \
+		echo "FAIL  refusals: httpd.c holds [$$n] tags, the two lists name `wc -l <$$d/want`"; \
+		echo "      | left column: in httpd.c and in neither list"; \
+		echo "      | right column: named in this Makefile, not in httpd.c"; \
+		comm -3 $$d/src $$d/want | sed 's/^/      | /'; \
+		rm -rf $$d; exit 1; \
+	elif ! cmp -s $$d/got $$d/prov; then \
+		echo "FAIL  refusals: [$$m] refusals fired, PROVOKED names [$$p]"; \
+		echo "      | left column: fired, but listed as absent"; \
+		echo "      | right column: listed as provoked, fired by nothing"; \
+		comm -3 $$d/got $$d/prov | sed 's/^/      | /'; \
+		rm -rf $$d; exit 1; \
+	else \
+		echo "ok    refusals: [$$m] of [$$n] refusals in httpd.c were provoked by the suite"; \
+		rm -rf $$d; \
+	fi
+
 # The sanitizer's blind spot, and the build flag that closes it.
 #
 # `struct conn` holds the request in a fixed `char in[INBUF]` and the
@@ -230,7 +344,7 @@ test-asan: httpd.c
 	@$(SANOPT) t/run.sh $(CURDIR)/httpd-san
 
 clean:
-	rm -f httpd httpd-san httpd-low httpd-over
+	rm -f httpd httpd-san httpd-low httpd-over httpd-ref
 	rm -rf t/tmp
 
-.PHONY: all test test-stub test-maxconn overread test-asan clean
+.PHONY: all test test-stub test-maxconn test-refusals overread test-asan clean

@@ -534,3 +534,32 @@ existed at that point.
             the other one and the 5ms drip too, and clamping 0 up to 1
             survives, which is the one-second granularity rather than a
             weak assertion.
+
+- [x] A check that reads every status-code refusal out of the source and
+      compares it against what the suite provoked.
+      why: the most productive idea in this collection and this repository
+      has not had it. Measured elsewhere: sqlr reached 28 of 68, zipc 32 of
+      75, derx 47 of 67, cc 21 of 110 in the most mature repository here, and
+      between them it found a segfault where a refusal was documented, four
+      false rejects and twelve refusals that cannot fire at any input. For a
+      server the surface is the set of status codes it can emit and its
+      stderr log. The argument for doing it here rather than anywhere else is
+      that this suite has found two framing bugs, and a refusal nobody has
+      provoked is a refusal nobody has checked is a refusal: the 400 for a
+      bare LF was written after an LF-only request turned out to get no
+      response at all.
+      done: 47 of 62, no assertions added. Every 4xx and 5xx is decided at
+            one place and under -DHTTPD_REFUSALS each of those places names
+            itself in $HTTPD_REFUSAL_LOG; `make test-refusals` runs the whole
+            suite against that build and compares the names that fired
+            against two lists in the Makefile. Fifteen refusals in this
+            program had never been provoked by anything.
+            The comparison is in both directions, because the cheapest way to
+            green a red coverage run is to delete the error path and its line
+            in the written-down list, which is what sqlr measured passing.
+            Five directions watched red: a tag renamed in the source, two
+            sites sharing one tag, a never-fired refusal claimed as provoked,
+            a firing refusal claimed absent, and the `te-twice` refusal
+            deleted together with its list entry -- the last fails because
+            the assertion that provokes it goes red, which is the suite doing
+            its ordinary job and the answer to the sqlr hazard.

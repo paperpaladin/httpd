@@ -647,6 +647,60 @@ assertion does not. Watched both ways: with `file(1)` hidden the run is 335
 passed and 4 skipped and the total is still 339, and with the four `skipt`
 lines deleted as well it is 335 and red.
 
+## The refusal surface, and how much of it the suite provokes
+
+47 of 62.
+
+Every 4xx and 5xx in `httpd.c` is decided at exactly one place. Under
+`-DHTTPD_REFUSALS` each of those places writes its own name to the file named
+by `$HTTPD_REFUSAL_LOG` as it fires, and `make test-refusals`, which is part
+of `make test`, builds that way, runs the whole suite against it and compares
+the names that appeared against two lists in the Makefile. The first run said
+47 of 62, so fifteen refusals in this program had never been provoked by
+anything.
+
+That matters here for a reason already in this repository's record. Most of
+the 339 assertions are refusals, and a refusal nothing provokes is a refusal
+nobody has checked is a refusal. Two framing bugs have been found in this
+server already, and the 400 for a bare-LF request was written after an
+LF-only request turned out to get no response at all.
+
+The tag marks the decision, not the sending. `handle()` turns the code that
+`parse_headers()` or `resolve()` returned into a response and carries no tag
+of its own; nor does the 416 in `serve()`, which is `parse_range()`'s answer
+arriving. The default build expands the macro to its code argument, so the
+names are not in the shipped binary.
+
+The comparison runs in both directions, because the cheapest way to green a
+red coverage run is to delete the error path and its line in the written-down
+list. `sqlr` in this collection measured that and found it passed. Here:
+
+| What was done to it | What the gate says |
+| --- | --- |
+| a tag renamed in `httpd.c`, lists untouched | `httpd.c holds [62] tags, the two lists name 62`, with both names printed |
+| two sites given the same tag | `httpd.c uses one tag twice` |
+| a never-fired refusal moved into the provoked list | `[47] refusals fired, PROVOKED names [48]` |
+| a firing refusal moved into the absent list | `[47] refusals fired, PROVOKED names [46]` |
+| the `te-twice` refusal deleted AND its list entry deleted | `the suite is red against the tagged build`, naming `raw: two Transfer-Encoding fields` |
+
+All five were watched. The last is the one the gate exists to survive: with
+both halves deleted the lists agree with the source and with each other, and
+what fails is the assertion that provokes the refusal, which is the suite
+doing its ordinary job.
+
+Five of the fifteen cannot be provoked by any request, and they are not
+exempted quietly: each is named in the Makefile with what it would take.
+`body-buffer-full` is dead code, because the body drainer returns "not yet"
+only with at most `INBUF/2` bytes buffered and the branch wants a full
+buffer. `decoded-target-too-long`, `docroot-too-long` and `resolved-too-long`
+are bounds on buffers that cannot be crossed: percent-decoding never grows a
+string, the target is already refused at the length of the buffer being
+bounded, and the other two hold paths that came out of `realpath(3)` into a
+`PATH_MAX` buffer. Those three are kept as the buffers' own guards and said
+to be unreachable rather than deleted. `open-missing` needs a file deleted
+between `realpath(3)` and `open(2)`, and `fstat-failed` needs `fstat(2)` to
+fail on a descriptor `open(2)` has just returned.
+
 ## What does not work
 
 This list is longer than the feature list, on purpose.
@@ -891,7 +945,8 @@ one of 1 when the poll tick is a second wide.
 
 ```
 httpd.c      the server, one file
-Makefile     build, test, test-stub, test-maxconn, overread, test-asan, clean
+Makefile     build, test, test-stub, test-maxconn, test-refusals, overread,
+             test-asan, clean
 t/run.sh     the suite; prints "N passed, M failed, K skipped"
 t/raw.py     a deliberately incorrect HTTP client, for requests curl will not send
 t/tmp/       scratch: document root, the 10MB fixture, the secret file. Not committed.

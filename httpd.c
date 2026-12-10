@@ -99,6 +99,40 @@ static void on_term(int sig) { (void)sig; stopping = 1; }
 
 static void die(const char *m) { perror(m); exit(1); }
 
+/* ---- the refusal surface ------------------------------------------------- */
+/*
+ * Every 4xx and 5xx in this program is decided at exactly one place, and
+ * under -DHTTPD_REFUSALS each of those places names itself in the file
+ * $HTTPD_REFUSAL_LOG when it fires. `make test-refusals` runs the whole
+ * suite against such a build and compares the names that appeared against
+ * the list written down in the Makefile: a refusal no request provokes is
+ * a refusal nobody has checked is a refusal, and this repository has
+ * already found two framing bugs behind refusals that looked tested.
+ *
+ * The tag is the decision, not the emission. handle() turns the code that
+ * parse_headers() or resolve() returned into a response and is not tagged
+ * itself; nor is the 416 in serve(), which is parse_range()'s answer
+ * arriving.
+ *
+ * The default build expands REFUSE to its code argument and the strings are
+ * not compiled in, so this costs nothing on the wire or in the binary.
+ */
+#ifdef HTTPD_REFUSALS
+static FILE *reflog;
+
+static int refused(const char *tag, int code)
+{
+	if (reflog) {
+		fprintf(reflog, "%s\n", tag);
+		fflush(reflog);
+	}
+	return code;
+}
+#define REFUSE(tag, code) refused((tag), (code))
+#else
+#define REFUSE(tag, code) (code)
+#endif
+
 /* ---- connection bookkeeping ---------------------------------------------- */
 
 /*
@@ -283,19 +317,23 @@ static int parse_reqline(char *line, struct req *r)
 	char *sp1, *sp2, *v;
 
 	sp1 = strchr(line, ' ');
-	if (!sp1) return 400;
+	if (!sp1) return REFUSE("reqline-no-sp", 400);
 	*sp1 = '\0';
 	sp2 = strchr(sp1 + 1, ' ');
-	if (!sp2) return 400;            /* HTTP/0.9 style, not supported */
+	/* HTTP/0.9 style, not supported */
+	if (!sp2)
+		return REFUSE("reqline-no-version", 400);
 	*sp2 = '\0';
 
 	r->method = line;
 	r->target = sp1 + 1;
 	v = sp2 + 1;
 
-	if (!all_tchar(r->method)) return 400;
-	if (!*r->target || strchr(r->target, ' ')) return 400;
-	if (strlen(r->target) > MAXTARGET) return 414;
+	if (!all_tchar(r->method)) return REFUSE("method-not-tchar", 400);
+	if (!*r->target || strchr(r->target, ' '))
+		return REFUSE("target-empty-or-space", 400);
+	if (strlen(r->target) > MAXTARGET)
+		return REFUSE("target-too-long", 414);
 	/* A request-target is a URI and a URI has no control characters in
 	 * it. resolve() rejects them in the path because it decodes that
 	 * byte by byte, but it stops at the first '?', so a control byte in
@@ -305,17 +343,20 @@ static int parse_reqline(char *line, struct req *r)
 	 * two parties can read differently is refused here. */
 	for (v = r->target; *v; v++)
 		if ((unsigned char)*v < 0x20 || (unsigned char)*v == 0x7f)
-			return 400;
+			return REFUSE("target-control-byte", 400);
 	v = sp2 + 1;
 
 	/* HTTP-version is exactly "HTTP/" DIGIT "." DIGIT. */
-	if (strncmp(v, "HTTP/", 5) != 0) return 400;
+	if (strncmp(v, "HTTP/", 5) != 0)
+		return REFUSE("version-not-http", 400);
 	if (strlen(v) != 8 || v[6] != '.' ||
 	    v[5] < '0' || v[5] > '9' || v[7] < '0' || v[7] > '9')
-		return 400;
-	if (v[5] != '1') return 505;     /* HTTP/2 and HTTP/0.9 over TCP */
+		return REFUSE("version-malformed", 400);
+	/* HTTP/2 and HTTP/0.9 over TCP */
+	if (v[5] != '1')
+		return REFUSE("version-major-not-1", 505);
 	r->minor = v[7] - '0';
-	if (r->minor > 1) return 505;
+	if (r->minor > 1) return REFUSE("version-minor-too-high", 505);
 	return 0;
 }
 
@@ -366,22 +407,25 @@ static int parse_headers(char *p, struct req *r)
 		/* obs-fold. RFC 9112 5.2 lets a server reject it, and
 		 * accepting it means a header value can contain a line that
 		 * the next hop reads as a header of its own. */
-		if (*line == ' ' || *line == '\t') return 400;
+		if (*line == ' ' || *line == '\t')
+			return REFUSE("field-obs-fold", 400);
 
 		/* A bare CR or LF inside a field. The section was split on
 		 * CRLF, so anything left is an embedded line terminator --
 		 * the other half of the smuggling pair. */
-		if (strpbrk(line, "\r\n")) return 400;
+		if (strpbrk(line, "\r\n"))
+			return REFUSE("field-embedded-crlf", 400);
 
 		colon = strchr(line, ':');
-		if (!colon) return 400;
+		if (!colon) return REFUSE("field-no-colon", 400);
 		*colon = '\0';
 
 		/* This single check is what rejects "Host : x". The space is
 		 * not a tchar, so it is not part of a field name, so the line
 		 * is malformed -- not a header named "Host " and not a header
 		 * named "Host". RFC 9112 5.1 requires rejecting it. */
-		if (!all_tchar(line)) return 400;
+		if (!all_tchar(line))
+			return REFUSE("field-name-not-tchar", 400);
 
 		v = colon + 1;
 		while (*v == ' ' || *v == '\t') v++;
@@ -398,16 +442,19 @@ static int parse_headers(char *p, struct req *r)
 			 * per RFC 9110 8.6 and is refused anyway: it exists
 			 * only because something upstream merged two fields,
 			 * which is the case worth refusing. */
-			if (!all_digits(v)) return 400;
+			if (!all_digits(v))
+				return REFUSE("clen-not-digits", 400);
 			errno = 0;
 			n = strtoll(v, &end, 10);
-			if (errno || *end) return 400;
-			if (r->clen >= 0 && r->clen != n) return 400;
+			if (errno || *end)
+				return REFUSE("clen-out-of-range", 400);
+			if (r->clen >= 0 && r->clen != n)
+				return REFUSE("clen-conflicting", 400);
 			r->clen = n;
 		} else if (name_is(line, "transfer-encoding")) {
 			r->te_seen++;
 			if (name_is(v, "chunked")) r->te_chunked = 1;
-			else return 501;
+			else return REFUSE("te-not-chunked", 501);
 		} else if (name_is(line, "host")) {
 			r->nhost++;
 		} else if (name_is(line, "range")) {
@@ -428,7 +475,7 @@ static int parse_headers(char *p, struct req *r)
 	 * Transfer-Encoding overrides Content-Length -- and 6.3 says such a
 	 * message "ought to be handled as an error", because one hop will
 	 * frame it by one field and the next hop by the other. Refuse. */
-	if (r->te_seen && r->clen >= 0) return 400;
+	if (r->te_seen && r->clen >= 0) return REFUSE("te-with-clen", 400);
 
 	/* Two Transfer-Encoding fields. RFC 9110 5.3 lets any recipient
 	 * combine same-named fields into one comma list without changing
@@ -439,12 +486,12 @@ static int parse_headers(char *p, struct req *r)
 	 * as one layer of chunked framed the message differently from the
 	 * way the same message read after one hop had merged the fields,
 	 * which is the disagreement the framing invariant is about. */
-	if (r->te_seen > 1) return 400;
+	if (r->te_seen > 1) return REFUSE("te-twice", 400);
 
 	/* HTTP/1.1 requires exactly one Host. Two Host fields is a routing
 	 * ambiguity in front of any virtual host, here or downstream. */
-	if (r->nhost > 1) return 400;
-	if (r->minor >= 1 && r->nhost != 1) return 400;
+	if (r->nhost > 1) return REFUSE("host-twice", 400);
+	if (r->minor >= 1 && r->nhost != 1) return REFUSE("host-missing", 400);
 
 	return 0;
 }
@@ -510,11 +557,11 @@ static int resolve(const char *target, char *out, size_t outsz)
 	 * OPTIONS, authority-form only for CONNECT, and a target that does
 	 * not start with "/" is a relative path -- which is exactly how a
 	 * traversal is written when the leading slash is in the way. */
-	if (*p != '/') return 400;
+	if (*p != '/') return REFUSE("target-not-origin-form", 400);
 
 	/* "//host/path" is a network-path reference: an authority this server
 	 * would silently read as a directory called "host". */
-	if (p[1] == '/') return 400;
+	if (p[1] == '/') return REFUSE("target-network-path", 400);
 
 	for (; *p && *p != '?' && *p != '#'; p++) {
 		int ch = (unsigned char)*p;
@@ -523,46 +570,55 @@ static int resolve(const char *target, char *out, size_t outsz)
 			int hi = hexval((unsigned char)p[1]);
 			int lo = hexval((unsigned char)p[2]);
 
-			if (hi < 0 || lo < 0) return 400;
+			if (hi < 0 || lo < 0)
+				return REFUSE("pct-not-hex", 400);
 			ch = hi * 16 + lo;
 			p += 2;
 		}
 		/* A decoded NUL ends the string for every C interface after
 		 * this point: "/public.html%00.jpg" would be checked as a
 		 * .jpg and opened as "/public.html". Refuse it instead. */
-		if (ch == 0) return 400;
-		if (ch < 0x20 || ch == 0x7f) return 400;
-		if (n + 1 >= sizeof dec) return 414;
+		if (ch == 0) return REFUSE("pct-nul", 400);
+		if (ch < 0x20 || ch == 0x7f)
+			return REFUSE("pct-control-byte", 400);
+		if (n + 1 >= sizeof dec)
+			return REFUSE("decoded-target-too-long", 414);
 		dec[n++] = (char)ch;
 	}
 	dec[n] = '\0';
 
 	jlen = strlen(docroot);
-	if (jlen >= sizeof joined) return 414;
+	if (jlen >= sizeof joined) return REFUSE("docroot-too-long", 414);
 	memcpy(joined, docroot, jlen + 1);
 
 	for (seg = strtok_r(dec, "/", &save); seg;
 	     seg = strtok_r(NULL, "/", &save)) {
 		if (strcmp(seg, ".") == 0) continue;
-		if (strcmp(seg, "..") == 0) return 403;
+		if (strcmp(seg, "..") == 0)
+			return REFUSE("segment-dotdot", 403);
 		/* No dotfiles, ever. ".git", ".env", ".htpasswd" and
 		 * ".ssh" are the reason, and "..." or "..\\.." are caught
 		 * here too rather than by a cleverer ".." test. */
-		if (seg[0] == '.') return 403;
+		if (seg[0] == '.') return REFUSE("segment-dotfile", 403);
 		jn = snprintf(joined + jlen, sizeof joined - jlen, "/%s", seg);
-		if (jn < 0 || (size_t)jn >= sizeof joined - jlen) return 414;
+		if (jn < 0 || (size_t)jn >= sizeof joined - jlen)
+			return REFUSE("joined-too-long", 414);
 		jlen += (size_t)jn;
 	}
 
 	if (!realpath(joined, real))
-		return (errno == ENOENT || errno == ENOTDIR) ? 404 : 403;
+		return (errno == ENOENT || errno == ENOTDIR)
+		       ? REFUSE("resolve-missing", 404)
+		       : REFUSE("resolve-denied", 403);
 
 	/* The containment check. Layers 1 and 2 are defence in depth; this is
 	 * the property itself, and it is the only one that sees a symlink. */
-	if (strncmp(real, docroot, docroot_len) != 0) return 403;
-	if (real[docroot_len] != '\0' && real[docroot_len] != '/') return 403;
+	if (strncmp(real, docroot, docroot_len) != 0)
+		return REFUSE("outside-docroot", 403);
+	if (real[docroot_len] != '\0' && real[docroot_len] != '/')
+		return REFUSE("docroot-prefix-partial", 403);
 
-	if (strlen(real) >= outsz) return 414;
+	if (strlen(real) >= outsz) return REFUSE("resolved-too-long", 414);
 	strcpy(out, real);
 	return 0;
 }
@@ -759,7 +815,8 @@ static int parse_range(const char *v, off_t size, off_t *first, off_t *last)
 	p++;
 	while (*p == ' ' || *p == '\t') p++;
 
-	if (strchr(p, ',')) return 416;                  /* multiple ranges */
+	if (strchr(p, ','))
+		return REFUSE("range-multiple", 416); /* multiple ranges */
 
 	if (*p == '-') {                                 /* suffix-length */
 		p++;
@@ -767,7 +824,8 @@ static int parse_range(const char *v, off_t size, off_t *first, off_t *last)
 		errno = 0;
 		b = strtoll(p, NULL, 10);
 		if (errno) b = size;                     /* absurdly large */
-		if (b == 0 || size == 0) return 416;
+		if (b == 0 || size == 0)
+			return REFUSE("range-suffix-zero", 416);
 		if (b > size) b = size;
 		*first = size - (off_t)b;
 		*last = size - 1;
@@ -781,7 +839,8 @@ static int parse_range(const char *v, off_t size, off_t *first, off_t *last)
 	if (!all_digits(fb)) return 0;
 	errno = 0;
 	a = strtoll(fb, NULL, 10);
-	if (errno) return 416;                           /* past any size */
+	if (errno)
+		return REFUSE("range-first-overflow", 416); /* past any size */
 
 	if (dash[1]) {
 		if (!all_digits(dash + 1)) return 0;
@@ -792,7 +851,7 @@ static int parse_range(const char *v, off_t size, off_t *first, off_t *last)
 		b = size - 1;
 	}
 
-	if (size == 0 || a >= size) return 416;
+	if (size == 0 || a >= size) return REFUSE("range-first-past-end", 416);
 	if (b < a) return 0;                             /* "bytes=5-1" */
 	if (b > size - 1) b = size - 1;                  /* clamp, not 416 */
 	*first = (off_t)a;
@@ -895,7 +954,9 @@ static void serve(struct conn *c, struct req *r, const char *path)
 	 */
 	fd = open(path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC);
 	if (fd < 0) {
-		reply(c, errno == ENOENT || errno == ENOTDIR ? 404 : 403,
+		reply(c, errno == ENOENT || errno == ENOTDIR
+		      ? REFUSE("open-missing", 404)
+		      : REFUSE("open-denied", 403),
 		      errno == ENOENT || errno == ENOTDIR ? "Not Found"
 		                                          : "Forbidden",
 		      NULL, 1);
@@ -906,7 +967,7 @@ static void serve(struct conn *c, struct req *r, const char *path)
 	 * into Content-Length has to be the size of the file being read. */
 	if (fstat(fd, &st) < 0) {
 		close(fd);
-		reply(c, 403, "Forbidden", NULL, 1);
+		reply(c, REFUSE("fstat-failed", 403), "Forbidden", NULL, 1);
 		return;
 	}
 
@@ -948,7 +1009,8 @@ static void serve(struct conn *c, struct req *r, const char *path)
 		     : -1;
 		if (fd < 0 || fstat(fd, &st) < 0) {
 			if (fd >= 0) close(fd);
-			reply(c, 403, "Forbidden", NULL, 1);
+			reply(c, REFUSE("dir-no-index", 403),
+			      "Forbidden", NULL, 1);
 			return;
 		}
 		served = idx;   /* the type comes from index.html, not the dir */
@@ -958,7 +1020,8 @@ static void serve(struct conn *c, struct req *r, const char *path)
 	 * Serving one would block the whole process on a read. */
 	if (!S_ISREG(st.st_mode)) {
 		close(fd);
-		reply(c, 403, "Forbidden", NULL, 1);
+		reply(c, REFUSE("not-regular-file", 403),
+		      "Forbidden", NULL, 1);
 		return;
 	}
 
@@ -1116,14 +1179,15 @@ static int drain_body(struct conn *c)
 		case CH_SIZE:
 			nl = memmem(c->in, c->inlen, "\r\n", 2);
 			if (!nl)      /* a chunk-size line cannot be this long */
-				return c->inlen > 80 ? 400 : 0;
+				return c->inlen > 80
+				       ? REFUSE("chunk-size-no-crlf", 400) : 0;
 			n = (size_t)(nl - c->in);
 			/* The same 80-byte ceiling has to apply when the CRLF
 			 * HAS arrived, or an 83-digit chunk size padded with
 			 * leading zeros parses fine and the cap above only
 			 * catches a client that never sends the CRLF at all.
 			 * Found by the assertion for exactly that. */
-			if (n > 80) return 400;
+			if (n > 80) return REFUSE("chunk-size-line-long", 400);
 			{
 				long long sz = 0;
 				size_t i;
@@ -1135,19 +1199,25 @@ static int drain_body(struct conn *c)
 					 * ignored. */
 					if (c->in[i] == ';') break;
 					h = hexval((unsigned char)c->in[i]);
-					if (h < 0) return 400;
+					if (h < 0)
+						return REFUSE("chunk-not-hex", 400);
 					/* A chunk size that overflows is the
 					 * oldest chunked-encoding bug there
 					 * is. */
 					if (sz > (LLONG_MAX - h) / 16)
-						return 400;
+						return REFUSE("chunk-overflow", 400);
 					sz = sz * 16 + h;
 				}
-				if (i == 0) return 400;   /* no hex digits */
-				if (i > 16) return 400;   /* cannot be 64-bit */
+				/* no hex digits */
+				if (i == 0)
+					return REFUSE("chunk-size-empty", 400);
+				/* cannot be 64-bit */
+				if (i > 16)
+					return REFUSE("chunk-size-digits", 400);
 				consume(c, n + 2);
 				c->body_total += sz;
-				if (c->body_total > MAXBODY) return 413;
+				if (c->body_total > MAXBODY)
+					return REFUSE("chunk-body-too-large", 413);
 				c->ch_left = sz;
 				c->ch_state = sz ? CH_DATA : CH_TRAILER;
 			}
@@ -1164,7 +1234,8 @@ static int drain_body(struct conn *c)
 
 		case CH_CRLF:
 			if (c->inlen < 2) return 0;
-			if (c->in[0] != '\r' || c->in[1] != '\n') return 400;
+			if (c->in[0] != '\r' || c->in[1] != '\n')
+				return REFUSE("chunk-data-no-crlf", 400);
 			consume(c, 2);
 			c->ch_state = CH_SIZE;
 			break;
@@ -1172,7 +1243,8 @@ static int drain_body(struct conn *c)
 		default:  /* CH_TRAILER: fields, then an empty line */
 			nl = memmem(c->in, c->inlen, "\r\n", 2);
 			if (!nl)
-				return c->inlen > INBUF / 2 ? 400 : 0;
+				return c->inlen > INBUF / 2
+				       ? REFUSE("chunk-trailer-long", 400) : 0;
 			n = (size_t)(nl - c->in);
 			consume(c, n + 2);
 			if (n == 0) return 1;
@@ -1216,7 +1288,8 @@ static void handle(struct conn *c)
 	 * target or a field value -- and the bytes behind it would be read by
 	 * the next hop as something else entirely. */
 	if (memchr(c->in, '\0', (size_t)(eoh - c->in))) {
-		reply(c, 400, "Bad Request", NULL, 1);
+		reply(c, REFUSE("header-section-nul", 400),
+		      "Bad Request", NULL, 1);
 		return;
 	}
 	*eoh = '\0';                     /* the header section is now a string */
@@ -1259,7 +1332,8 @@ static void handle(struct conn *c)
 	 * the next request. 404 and 405 are not framing errors, but they are
 	 * answered before the framing has been dealt with. */
 	if (strcmp(r.method, "GET") != 0 && strcmp(r.method, "HEAD") != 0) {
-		reply(c, 405, "Method Not Allowed", "Allow: GET, HEAD\r\n", 1);
+		reply(c, REFUSE("method-not-allowed", 405),
+		      "Method Not Allowed", "Allow: GET, HEAD\r\n", 1);
 		return;
 	}
 
@@ -1278,7 +1352,8 @@ static void handle(struct conn *c)
 	consume(c, headlen);
 	headlen = 0;
 	if (r.clen > MAXBODY) {
-		reply(c, 413, "Content Too Large", NULL, 1);
+		reply(c, REFUSE("clen-body-too-large", 413),
+		      "Content Too Large", NULL, 1);
 		return;
 	}
 	if (r.te_chunked) {
@@ -1358,7 +1433,8 @@ static void on_readable(int i)
 			/* The drainer could not make progress on a full
 			 * buffer: a chunk-size line or a trailer field longer
 			 * than the whole buffer. */
-			reply(c, 400, "Bad Request", NULL, 1);
+			reply(c, REFUSE("body-buffer-full", 400),
+			      "Bad Request", NULL, 1);
 		}
 		return;
 	}
@@ -1368,12 +1444,13 @@ static void on_readable(int i)
 	else if (bare_lf(c->in, c->inlen))
 		/* No continuation of these bytes can become a CRLF-framed
 		 * request, so waiting for the deadline answers nothing. */
-		reply(c, 400, "Bad Request", NULL, 1);
+		reply(c, REFUSE("bare-lf", 400), "Bad Request", NULL, 1);
 	else if (c->inlen == INBUF - 1)
 		/* The whole header section, request line included, has to fit
 		 * in one buffer. 431 rather than silently truncating: a
 		 * truncated header section is a different request. */
-		reply(c, 431, "Request Header Fields Too Large", NULL, 1);
+		reply(c, REFUSE("header-section-too-large", 431),
+		      "Request Header Fields Too Large", NULL, 1);
 }
 
 static void on_writable(int i)
@@ -1472,6 +1549,18 @@ int main(int argc, char **argv)
 	const char *root = ".";
 	int port = 0, lfd, opt;
 
+#ifdef HTTPD_REFUSALS
+	{
+		const char *rl = getenv("HTTPD_REFUSAL_LOG");
+
+		/* Append, because the suite runs three servers at once and
+		 * all three write their refusals into one file. No fallback
+		 * to stderr: the suite's last assertions require every
+		 * server's stderr to be empty, and a build that broke them
+		 * would be measuring itself. */
+		if (rl) reflog = fopen(rl, "a");
+	}
+#endif
 	/* Writing to a peer that has closed must be an errno, not a death. */
 	signal(SIGPIPE, SIG_IGN);
 
@@ -1587,7 +1676,8 @@ int main(int argc, char **argv)
 					 * Nothing to answer; just close. */
 					conn_close(i);
 				} else {
-					reply(c, 408, "Request Timeout",
+					reply(c, REFUSE("request-timeout", 408),
+					      "Request Timeout",
 					      NULL, 1);
 				}
 			}
