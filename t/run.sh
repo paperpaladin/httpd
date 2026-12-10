@@ -2297,6 +2297,62 @@ tquiet 'the -t 0 server' "$TD/log3"
 tquiet 'the deep-root server' "$TD/log4"
 
 # ---------------------------------------------------------------------------
+# 17. the other half of the refusal surface: what it says on stderr
+#
+# A server that answers every request with a status code still has a second
+# way of refusing, which is to refuse to start. Those messages had no
+# assertion of any kind, and three of them are one bad argument away.
+#
+# The last assertion here is the enumeration, and it is what stops this
+# section rotting: it reads the diagnostics out of httpd.c and compares them
+# against the list written down below, so a message added without an
+# assertion fails the run and so does a message deleted. The four that
+# cannot be provoked are named rather than left out: socket(2), listen(2),
+# getsockname(2) on a socket just bound, and poll(2) on a set this program
+# built are failures no argument can arrange.
+#
+# timeout(1) on every one of these, because a run that unexpectedly succeeds
+# is a server that listens forever and this file promises not to hang.
+# ---------------------------------------------------------------------------
+# tdiag NAME WANT-EXIT PATTERN [args...]
+tdiag() {
+	_n=$1; _x=$2; _p=$3; shift 3
+	: >"$TD/diag"
+	timeout 5 "$HTTPD" "$@" >/dev/null 2>"$TD/diag"
+	_rc=$?
+	if [ "$_rc" != "$_x" ]; then
+		bad "diag: $_n" "want exit $_x, got $_rc" "$(cat "$TD/diag")"
+	elif grep -q "$_p" "$TD/diag"; then
+		ok "diag: $_n"
+	else
+		bad "diag: $_n" "want a line matching [$_p]" "$(cat "$TD/diag")"
+	fi
+}
+
+tdiag 'an unknown option is usage'  2 '^usage: httpd \[-a addr\]' -Z
+tdiag 'a root that is not there'    1 '^httpd: /nonexistent/x: ' -r /nonexistent/x
+tdiag 'an address that is not one'  2 '^httpd: bad address 300\.1\.2\.3$' \
+	-a 300.1.2.3
+# Port 1 is privileged, so bind(2) fails with EACCES and die() names the
+# call. As root this would start a server instead, and the assertion says so
+# by failing rather than by passing.
+tdiag 'a port we may not bind'      1 '^bind: ' -p 1
+
+# The enumeration. Two shapes: die(), which is perror and names the call,
+# and fprintf(stderr, ...), which is the three messages about arguments.
+_die=$(grep -o 'die("[a-z]*")' "$ROOT/httpd.c" \
+       | sed 's/die("//; s/")//' | LC_ALL=C sort | tr '\n' ' ')
+_nfp=$(grep -c 'fprintf(stderr' "$ROOT/httpd.c")
+if [ "$_die" = 'bind getsockname listen poll socket ' ] &&
+   [ "$_nfp" = 3 ]; then
+	ok 'diag: 8 diagnostics in httpd.c, 4 of them provoked above'
+else
+	bad 'diag: 8 diagnostics in httpd.c, 4 of them provoked above' \
+	    "die() names [$_die], want [bind getsockname listen poll socket ]" \
+	    "fprintf(stderr) sites [$_nfp], want 3"
+fi
+
+# ---------------------------------------------------------------------------
 # the server is still alive after everything above
 # --------------------------------------------------- the refusals, in full
 # Every assertion above checks a refusal's status code. None checked the rest
@@ -2331,7 +2387,7 @@ else bad 'server: still running' "it died; stderr: $(cat "$TD/log")"; fi
 # This is a floor and not an equality, so the loris section failing to start
 # its second server -- 1 assertion where there are otherwise 9 -- is reported
 # once by the assertion that noticed, not twice.
-TOTAL=350
+TOTAL=355
 _tot=$((pass + fail + skip))
 printf '\nsuite: %d assertions ran, this file holds %d\n' "$_tot" "$TOTAL"
 if [ "$_tot" -lt "$TOTAL" ]; then

@@ -658,3 +658,22 @@ existed at that point.
             about truncation: the answer becomes 403, since the truncated
             path is resolved and refused for another reason, and the control
             stays 200.
+
+- [x] The stderr half of the refusal surface.
+      why: a server refuses a request with a status code and refuses to start
+      with a message, and the eight messages in this program had no assertion
+      of any kind. Three are one bad argument away and a fourth is a
+      privileged port.
+      done: 5 assertions, 350 -> 355, 4 of the 8 provoked. The unknown
+            option, the missing document root, the unparseable address and
+            `bind(2)` on port 1, each with its exit code as well as its
+            message. The fifth assertion reads the `die()` calls and the
+            `fprintf(stderr, ...)` sites out of httpd.c and compares them
+            against the list in `t/run.sh`, which is what makes this section
+            fail when a diagnostic is added without an assertion as well as
+            when one is deleted: watched both ways, two failures for the
+            deletion and one for the addition.
+            The four left are `socket(2)`, `listen(2)`, `getsockname(2)` on a
+            socket just bound and `poll(2)` on a set this program built. No
+            argument arranges any of them, and they are named in the suite
+            rather than left out of the count.

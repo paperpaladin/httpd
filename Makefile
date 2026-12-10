@@ -71,8 +71,8 @@ test: all
 # against the list below, which is where "nothing here is vacuous" is
 # actually recorded.
 STUB_FLOOR = 248
-STUB_CEIL  = 102
-STUB_WHO = conc:2 cond:1 ctype:1 head:2 ifrange:1 loris:8 pipeline:5 \
+STUB_CEIL  = 107
+STUB_WHO = conc:2 cond:1 ctype:1 diag:5 head:2 ifrange:1 loris:8 pipeline:5 \
            range:1 raw:75 server:1 stderr:4 zero:1
 STUB = exit 0
 
