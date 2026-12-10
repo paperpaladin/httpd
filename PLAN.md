@@ -61,8 +61,18 @@ On the wire:
   own assertion, from a list written down in `t/run.sh` and a count checked
   against the table in `httpd.c`.
 
+- A higher HTTP/1.x minor version is served as HTTP/1.1, which RFC 9110 6.2
+  requires, and 505 is for a major version other than 1, which is what
+  15.6.6 says 505 means. This answered HTTP/1.9 with 505 until the refusals
+  were enumerated.
+
 Status codes are part of the contract because the suite asserts them: 200,
-206, 304, 400, 403, 404, 405, 408, 413, 414, 416, 431, 501, 505.
+206, 301, 304, 400, 403, 404, 405, 408, 413, 414, 416, 431, 501, 505. Each
+one is also decided at exactly one place in `httpd.c` and the 4xx and 5xx
+places are counted: 61 of them, and the suite provokes 55. The six it does
+not are named in the Makefile with what each would take, and five of those
+cannot be provoked by any request at all. The eight messages httpd can print
+on stderr are enumerated the same way and four of them are provoked.
 
 ## Hard invariant
 
@@ -131,7 +141,16 @@ Ranked by how little of each is ours.
    line one byte per second. These assertions are printed with a `raw:` prefix
    to mark that the request is ours even though the verdict is httpd's.
 
-5. Mutation testing, by hand, recorded in README.md. Not an oracle for the
+5. The refusal surface, enumerated out of `httpd.c`. Not an outside
+   authority, and not a comparison: it answers the one question the four
+   oracles above cannot, which is whether anything provoked a given refusal
+   at all. `make test-refusals` builds with every refusal naming itself,
+   runs the whole suite against it, and compares the names that fired
+   against two written-down lists in both directions. It is listed here
+   because it found a refusal that should not exist (505 for HTTP/1.9) and
+   a containment check whose second half nothing reached.
+
+6. Mutation testing, by hand, recorded in README.md. Not an oracle for the
    program but for the suite. Thirty-four mutants of the program so far:
    deleting the `realpath` containment check, deleting it together with the
    `..` refusal, deleting the `..` refusal alone (survives, and the README
