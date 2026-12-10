@@ -599,3 +599,18 @@ existed at that point.
             Watched red with all three branches neutered at once: three
             failures, one per new assertion, and nothing else in the suite
             moved.
+
+- [x] A request line of one token, and a `Range` first-byte-pos that
+      overflows.
+      why: both were in the fifteen. The first is the interesting one: two
+      refusals one line apart in `parse_reqline` both answer 400, so no
+      status code can tell them apart and the suite had a case for the second
+      only.
+      done: 2 assertions, 343 -> 345, and 49 of 61 to 51 of 61. The overflow
+            case was watched red by ignoring ERANGE: one failure. The
+            one-token case was watched the other way, with the refusal left
+            in the source but made unreachable so the request falls through
+            to the no-version refusal: the suite reports 345 passed, 0
+            failed, and the refusal gate is the only thing that fails,
+            printing [50] refusals fired against a list of 51 and naming the
+            one that did not.

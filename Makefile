@@ -70,10 +70,10 @@ test: all
 # nothing reads. So the survivors are counted per name prefix and compared
 # against the list below, which is where "nothing here is vacuous" is
 # actually recorded.
-STUB_FLOOR = 243
-STUB_CEIL  = 100
+STUB_FLOOR = 244
+STUB_CEIL  = 101
 STUB_WHO = conc:2 cond:1 ctype:1 head:2 ifrange:1 loris:8 pipeline:5 \
-           range:1 raw:74 server:1 stderr:3 zero:1
+           range:1 raw:75 server:1 stderr:3 zero:1
 STUB = exit 0
 
 test-stub: all
@@ -182,8 +182,9 @@ REFUSALS_PROVOKED = bare-lf chunk-body-too-large chunk-data-no-crlf \
 	field-name-not-tchar field-no-colon field-obs-fold header-section-nul \
 	header-section-too-large host-missing host-twice method-not-allowed \
 	method-not-tchar not-regular-file outside-docroot pct-control-byte \
-	pct-not-hex pct-nul range-first-past-end range-multiple \
-	range-suffix-zero reqline-no-version request-timeout resolve-missing \
+	pct-not-hex pct-nul range-first-overflow range-first-past-end \
+	range-multiple range-suffix-zero reqline-no-sp reqline-no-version \
+	request-timeout resolve-missing \
 	segment-dotdot segment-dotfile target-control-byte \
 	target-empty-or-space target-network-path target-not-origin-form \
 	target-too-long te-not-chunked te-twice te-with-clen \
@@ -217,8 +218,7 @@ REFUSALS_PROVOKED = bare-lf chunk-body-too-large chunk-data-no-crlf \
 REFUSALS_ABSENT = body-buffer-full decoded-target-too-long \
 	docroot-prefix-partial \
 	docroot-too-long fstat-failed joined-too-long open-denied \
-	open-missing range-first-overflow reqline-no-sp resolve-denied \
-	resolved-too-long
+	open-missing resolve-denied resolved-too-long
 
 test-refusals: httpd.c
 	@$(CC) $(CFLAGS) -DHTTPD_REFUSALS -o httpd-ref httpd.c $(LDFLAGS)

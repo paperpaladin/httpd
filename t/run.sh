@@ -300,6 +300,10 @@ traw 'two spaces after method'    400 "GET  / HTTP/1.1\r\nHost: x\r\n\r\n"
 traw 'leading space'              400 " GET / HTTP/1.1\r\nHost: x\r\n\r\n"
 traw 'tab instead of space'       400 "GET\t/ HTTP/1.1\r\n\r\n"
 traw 'no version (HTTP/0.9)'      400 "GET /\r\n\r\n"
+# One token and nothing else. The case above has a target and no version;
+# this one has no space at all, which is a different refusal and was reached
+# by nothing.
+traw 'method and nothing else'    400 "GET\r\nHost: x\r\n\r\n"
 traw 'version not HTTP/'          400 "GET / FTP/1.1\r\nHost: x\r\n\r\n"
 traw 'version HTTP/1.1x'          400 "GET / HTTP/1.1x\r\nHost: x\r\n\r\n"
 traw 'version HTTP/11'            400 "GET / HTTP/11\r\nHost: x\r\n\r\n"
@@ -1278,6 +1282,11 @@ t416 'first-pos == size'   /ok.txt  '14-14'   14
 t416 'first-pos past size' /ok.txt  '9999-'   14
 t416 'zero-length suffix'  /ok.txt  '-0'      14
 t416 'range on empty file' /empty.txt '0-0'   0
+# A first-byte-pos that overflows long long. strtoll sets ERANGE and the
+# position is unusable, so this is unsatisfiable rather than ignorable: the
+# clamping that handles 9999- cannot be applied to a number that was never
+# read. Nothing provoked this branch until the refusal surface was counted.
+t416 'first-pos overflows'  /ok.txt '99999999999999999999-' 14
 
 # A multi-range request. This server refuses it rather than building a
 # multipart/byteranges body; RFC 9110 14.2 would also allow ignoring the
@@ -2230,7 +2239,7 @@ else bad 'server: still running' "it died; stderr: $(cat "$TD/log")"; fi
 # This is a floor and not an equality, so the loris section failing to start
 # its second server -- 1 assertion where there are otherwise 9 -- is reported
 # once by the assertion that noticed, not twice.
-TOTAL=343
+TOTAL=345
 _tot=$((pass + fail + skip))
 printf '\nsuite: %d assertions ran, this file holds %d\n' "$_tot" "$TOTAL"
 if [ "$_tot" -lt "$TOTAL" ]; then
