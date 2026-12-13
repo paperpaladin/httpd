@@ -2263,7 +2263,212 @@ else
 fi
 
 # ---------------------------------------------------------------------------
-# 16. nothing on stderr
+# 16. a second hop
+#
+# Every smuggling refusal in section 3 is asserted against this server's own
+# status code, and justified by what a NEXT hop would do with the same bytes.
+# That is an argument, not a measurement. This section puts a real
+# intermediary in front of the -t 5 server and asks the pair instead: one
+# message in at the front, and the question is how many requests come out the
+# far side and whether any of them is one the client never sent.
+#
+# haproxy is the intermediary because it is a different program, written by
+# other people, that has to frame the same messages in order to forward them.
+# It does not have to be installed: three packages out of the Debian archive,
+# unpacked into a directory, no root and nothing on the system path.
+#
+#   apt-get download haproxy libopentracing-c-wrapper0t64 libopentracing1
+#   for f in *.deb; do dpkg-deb -x "$f" root; done
+#
+# 2.7MB, measured. Point HAPROXY at a two-line wrapper that sets
+# LD_LIBRARY_PATH to root/usr/lib/x86_64-linux-gnu and execs
+# root/usr/sbin/haproxy, or at an installed one.
+#
+# What the pair can and cannot see, measured with haproxy 3.0.11: of the
+# shapes in section 3, haproxy answers its own 400 to two Transfer-Encoding
+# fields, to "Transfer-Encoding: gzip", to two Host fields and to a control
+# byte in the query. For those httpd is never consulted at all, so a defect
+# planted in its refusal of them would leave this section green -- the
+# shapes reach the first hop and stop there. The three that do reach httpd
+# are a Content-Length body, a chunked body, and the CL + TE message that
+# haproxy resolves to chunked before forwarding, and they are what the
+# desynchronisation assertions below use.
+#
+# The smuggled request is "GET /sub/deep.txt", whose body is the single line
+# "deep", and that is the string each assertion greps for: a response the
+# client did not ask for is the whole of the defect, and the response COUNT
+# does not always move when it happens. Measured with the drainer broken two
+# ways, each in a scratch copy: with the Content-Length drain not consuming,
+# the client gets two 200s and one of them carries "deep"; with the chunk
+# data drain not consuming, it gets a 400 and one 200. Each plant turns
+# exactly one assertion here red, and neither touches the CL + TE one,
+# because for that shape the ambiguity is resolved by the front hop.
+# ---------------------------------------------------------------------------
+# ${HAPROXY-...} and not ${HAPROXY:-...}: HAPROXY set to the empty string
+# means "no second hop, do not go looking", which is what `make test-stub`
+# passes so that its two counts cannot move with an optional package.
+HAP=${HAPROXY-$(command -v haproxy 2>/dev/null)}
+# A path that is not a runnable haproxy counts as absent, and the version
+# line is how that is established rather than by testing for a file.
+[ -n "$HAP" ] && { "$HAP" -v >/dev/null 2>&1 || HAP=; }
+HOPPORT=
+if [ -z "$HAP" ]; then
+	_why='no haproxy: set HAPROXY to one, see the comment above'
+	skipt 'hop: the pair serves an ordinary request'   "$_why"
+	skipt 'hop: a Content-Length body stays a body'    "$_why"
+	skipt 'hop: a chunked body stays a body'           "$_why"
+	skipt 'hop: CL and TE together is resolved by the front hop' "$_why"
+	skipt 'hop: the front hop refuses two TE fields itself' "$_why"
+	skipt 'hop: the front hop refuses a control byte itself' "$_why"
+else
+	# haproxy has no "bind an ephemeral port and tell me which", so the
+	# port is chosen by binding one and letting it go. That is a race
+	# with anything else on the machine, so it is retried rather than
+	# assumed, and a failure to start prints haproxy's own stderr.
+	i=0
+	while [ "$i" -lt 5 ]; do
+		_p=$(python3 -c 'import socket
+s = socket.socket()
+s.bind(("127.0.0.1", 0))
+print(s.getsockname()[1])
+s.close()')
+		cat >"$TD/hap.cfg" <<EOF
+global
+	daemon
+	pidfile $TD/hap.pid
+defaults
+	mode http
+	timeout connect 2s
+	timeout client 10s
+	timeout server 10s
+frontend in
+	bind 127.0.0.1:$_p
+	default_backend origin
+backend origin
+	server s1 127.0.0.1:$PORT
+EOF
+		: >"$TD/hap.err"
+		rm -f "$TD/hap.pid"
+		if "$HAP" -f "$TD/hap.cfg" 2>"$TD/hap.err" &&
+		   python3 -c 'import socket, sys
+socket.create_connection(("127.0.0.1", int(sys.argv[1])), timeout=2).close()' \
+			"$_p" 2>/dev/null; then
+			HOPPORT=$_p
+			break
+		fi
+		[ -f "$TD/hap.pid" ] && kill "$(cat "$TD/hap.pid")" 2>/dev/null
+		i=$((i + 1))
+	done
+	# The front hop joins the trap, so a failure below cannot leave a
+	# proxy listening after the run.
+	trap 'kill "$SRV" "$SRV2" "$SRV3" "$SRV4" 2>/dev/null
+	      [ -f "$TD/hap.pid" ] && kill "$(cat "$TD/hap.pid")" 2>/dev/null
+	      wait "$SRV" "$SRV2" "$SRV3" "$SRV4" 2>/dev/null' EXIT INT TERM
+fi
+if [ -n "$HAP" ] && [ -z "$HOPPORT" ]; then
+	bad 'hop: the pair serves an ordinary request' \
+	    'haproxy would not start on five chosen ports' \
+	    "$(head -c 400 "$TD/hap.err")"
+elif [ -n "$HOPPORT" ]; then
+	# hop NAME WANT-200s REQUEST -- through the front hop. Every
+	# response must be a 200, there must be exactly WANT of them, and
+	# none of them may carry the smuggled target's body.
+	hop() {
+		printf '%b' "$3" \
+			| python3 "$ROOT/t/raw.py" "$HOPPORT" --timeout 8 \
+			  >"$TD/hop" 2>"$TD/hoperr"
+		_rc=$?
+		_all=$(grep -c '^HTTP/1\.[01] ' "$TD/hop")
+		_n200=$(grep -c '^HTTP/1\.1 200 OK' "$TD/hop")
+		_deep=$(grep -c '^deep$' "$TD/hop")
+		if [ "$_rc" != 0 ]; then
+			bad "hop: $1" \
+			    "raw.py exited $_rc (3: nothing came back, 4: timeout)" \
+			    "$(head -c 300 "$TD/hop")" "$(cat "$TD/hoperr")"
+		elif [ "$_deep" != 0 ]; then
+			bad "hop: $1" \
+			    "the smuggled target's body came back: the pair is desynchronised" \
+			    "$(head -c 400 "$TD/hop")"
+		elif [ "$_all" != "$2" ] || [ "$_n200" != "$2" ]; then
+			bad "hop: $1" \
+			    "want $2 responses all 200, got $_all responses and $_n200 of them 200" \
+			    "$(head -c 400 "$TD/hop")"
+		else
+			ok "hop: $1"
+		fi
+	}
+
+	# hopref NAME REQUEST -- the front hop refuses it on its own, and
+	# says which hop answered in the reason phrase: haproxy writes "400
+	# Bad request" where this server writes "400 Bad Request", so the
+	# capital letter is the evidence that the request never arrived
+	# here. Measured with haproxy 3.0.11; a version that spells it
+	# differently fails this and wants reading, not loosening.
+	hopref() {
+		printf '%b' "$2" \
+			| python3 "$ROOT/t/raw.py" "$HOPPORT" --timeout 8 \
+			  >"$TD/hop" 2>"$TD/hoperr"
+		_first=$(head -1 "$TD/hop" | tr -d '\r')
+		if [ "$_first" = 'HTTP/1.1 400 Bad request' ]; then
+			ok "hop: $1"
+		else
+			bad "hop: $1" "first line is [$_first]" \
+			    "$(head -c 300 "$TD/hop")"
+		fi
+	}
+
+	# The control, and it is not ceremony: a frontend that cannot reach
+	# the backend answers 503, which is one response carrying no
+	# smuggled body, and three of the five assertions below would pass
+	# against it.
+	printf '%b' "GET /ok.txt HTTP/1.1\r\nHost: x\r\n\r\n" \
+		| python3 "$ROOT/t/raw.py" "$HOPPORT" --timeout 8 \
+		  >"$TD/hop" 2>"$TD/hoperr"
+	if [ "$(head -1 "$TD/hop" | tr -d '\r')" = 'HTTP/1.1 200 OK' ] &&
+	   grep -q '^plain text ok$' "$TD/hop"; then
+		ok 'hop: the pair serves an ordinary request'
+	else
+		bad 'hop: the pair serves an ordinary request' \
+		    "$(head -c 300 "$TD/hop")" "$(cat "$TD/hap.err")"
+	fi
+
+	# One message with a request hidden in its body, then a second real
+	# request. Two responses, both for /ok.txt, and "deep" nowhere: the
+	# hidden request stayed a body at both hops.
+	hop 'a Content-Length body stays a body' 2 \
+		"GET /ok.txt HTTP/1.1\r\nHost: x\r\nContent-Length: 39\r\n\r\nGET /sub/deep.txt HTTP/1.1\r\nHost: x\r\n\r\nGET /ok.txt HTTP/1.1\r\nHost: x\r\n\r\n"
+	# The same with the body chunked -- 0x27 is 39 -- which is the
+	# framing haproxy re-encodes rather than passes through.
+	hop 'a chunked body stays a body' 2 \
+		"GET /ok.txt HTTP/1.1\r\nHost: x\r\nTransfer-Encoding: chunked\r\n\r\n27\r\nGET /sub/deep.txt HTTP/1.1\r\nHost: x\r\n\r\n\r\n0\r\n\r\nGET /ok.txt HTTP/1.1\r\nHost: x\r\n\r\n"
+	# CL + TE, which this server answers 400 on its own. haproxy does
+	# not refuse it: it drops the Content-Length, reads the body as
+	# chunked and forwards one unambiguous request, so httpd serves a
+	# 200 and the bytes after the terminating chunk are discarded by
+	# the front hop rather than becoming a second request. One
+	# response, and the refusal in section 3 is what makes this server
+	# safe behind a hop that resolves the ambiguity the other way.
+	hop 'CL and TE together is resolved by the front hop' 1 \
+		"GET /ok.txt HTTP/1.1\r\nHost: x\r\nContent-Length: 6\r\nTransfer-Encoding: chunked\r\n\r\n0\r\n\r\nGET /sub/deep.txt HTTP/1.1\r\nHost: x\r\n\r\n"
+	# The two shapes this server refuses and the front hop refuses too,
+	# recorded because they are the two framing bugs this repository
+	# found: two Transfer-Encoding fields were served 200 with one
+	# layer drained, and a control byte in the query reached no check.
+	# An independent implementation calls both of them malformed, which
+	# is the outside authority those refusals did not have. It also
+	# says that neither shape is a measurement of httpd behind a hop:
+	# the request stops at the front.
+	hopref 'the front hop refuses two TE fields itself' \
+		"GET /ok.txt HTTP/1.1\r\nHost: x\r\nTransfer-Encoding: chunked\r\nTransfer-Encoding: chunked\r\n\r\n0\r\n\r\n"
+	hopref 'the front hop refuses a control byte itself' \
+		"GET /ok.txt?\001 HTTP/1.1\r\nHost: x\r\n\r\n"
+
+	kill "$(cat "$TD/hap.pid")" 2>/dev/null
+	rm -f "$TD/hap.pid"
+fi
+
+# ---------------------------------------------------------------------------
+# 17. nothing on stderr
 #
 # Under `make test-asan` this is where a sanitizer report lands, and a report
 # that does not happen to kill the process would otherwise go unnoticed.
@@ -2297,7 +2502,7 @@ tquiet 'the -t 0 server' "$TD/log3"
 tquiet 'the deep-root server' "$TD/log4"
 
 # ---------------------------------------------------------------------------
-# 17. the other half of the refusal surface: what it says on stderr
+# 18. the other half of the refusal surface: what it says on stderr
 #
 # A server that answers every request with a status code still has a second
 # way of refusing, which is to refuse to start. Those messages had no
@@ -2387,7 +2592,7 @@ else bad 'server: still running' "it died; stderr: $(cat "$TD/log")"; fi
 # This is a floor and not an equality, so the loris section failing to start
 # its second server -- 1 assertion where there are otherwise 9 -- is reported
 # once by the assertion that noticed, not twice.
-TOTAL=355
+TOTAL=361
 _tot=$((pass + fail + skip))
 printf '\nsuite: %d assertions ran, this file holds %d\n' "$_tot" "$TOTAL"
 if [ "$_tot" -lt "$TOTAL" ]; then

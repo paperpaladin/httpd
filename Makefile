@@ -70,6 +70,13 @@ test: all
 # nothing reads. So the survivors are counted per name prefix and compared
 # against the list below, which is where "nothing here is vacuous" is
 # actually recorded.
+#
+# HAPROXY is cleared for this run, so both numbers are reproducible on a
+# machine that has a proxy installed and on one that does not. Section 16's
+# six assertions need no curl, so counting them here would move the ceiling
+# and the survivor list with an optional package rather than with the suite
+# -- which is `zstdf`'s defect, a figure that describes the machine. They are
+# gated by the suite proper, where they are assertions rather than skips.
 STUB_FLOOR = 248
 STUB_CEIL  = 107
 STUB_WHO = conc:2 cond:1 ctype:1 diag:5 head:2 ifrange:1 loris:8 pipeline:5 \
@@ -79,7 +86,7 @@ STUB = exit 0
 test-stub: all
 	@d=`mktemp -d`; \
 	printf '%s\n' '#!/bin/sh' '$(STUB)' >$$d/curl; chmod +x $$d/curl; \
-	PATH="$$d:$$PATH" t/run.sh >$$d/out 2>&1; rc=$$?; \
+	HAPROXY= PATH="$$d:$$PATH" t/run.sh >$$d/out 2>&1; rc=$$?; \
 	n=`sed -n 's/^[0-9]* passed, \([0-9]*\) failed.*/\1/p' $$d/out`; \
 	g=`sed -n 's/^\([0-9]*\) passed, .*/\1/p' $$d/out`; \
 	w=`grep '^ok ' $$d/out | sed 's/^ok  *//; s/:.*//' | LC_ALL=C sort | uniq -c \
