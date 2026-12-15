@@ -631,17 +631,17 @@ test` is green. The floor is the figure the run produces now, 248.
 Growth in the curl-driven set raises the red count and passes; growth in the
 set that needs no curl hits the exact ceiling below instead.
 
-### How many of the 365 are curl comparisons
+### How many of the 367 are curl comparisons
 
-249. The stand-in run is the measurement: an assertion that goes red when
+251. The stand-in run is the measurement: an assertion that goes red when
 curl says nothing had curl for an oracle, and one that stays green did not.
 109 stay green, and that number is now a ceiling in the Makefile rather than a
 figure nobody read. The remaining seven are section 16's, skipped: that run
 passes `HAPROXY=` so neither number moves with an optional package.
 
-| Where the 365 go in the stand-in run | How many |
+| Where the 367 go in the stand-in run | How many |
 | --- | --- |
-| red, so curl was the oracle | 249 |
+| red, so curl was the oracle | 251 |
 | green, so something else was | 109 |
 | skipped, the second hop being switched off for this run | 7 |
 
@@ -702,18 +702,18 @@ seed, and the twelve typed files. Nothing is read from this machine, nothing
 from `$HOME`, and the only path outside the repository that is opened is
 `/proc/PID/status` for the server the suite started a moment earlier.
 Measured, not assumed: a `git clone` into an empty directory, `make`, `make
-test`, 358 passed, 0 failed, 7 skipped, the same figures as here. The seven
-are the second hop, and with `HAPROXY` pointing at one it is 365 passed, 0
+test`, 360 passed, 0 failed, 7 skipped, the same figures as here. The seven
+are the second hop, and with `HAPROXY` pointing at one it is 367 passed, 0
 failed, 0 skipped.
 
-With `file(1)` absent from `PATH` as well it is 354 passed, 11 skipped,
+With `file(1)` absent from `PATH` as well it is 356 passed, 11 skipped,
 measured with a `PATH` of symlinks to everything except `file`, and every
 skip is printed and counted. Those are the two oracles whose absence
 reduces the run, out of seven.
 
 The arithmetic is now asserted rather than left for a reader to check. The
 suite prints how many assertions it reached and fails if that is fewer than
-the 365 the file holds, because a skip keeps the total and a deleted
+the 367 the file holds, because a skip keeps the total and a deleted
 assertion does not. Watched both ways: with `file(1)` hidden the run is 335
 passed and 4 skipped and the total is still 355, and with the four `skipt`
 lines deleted as well it is 351 and red. Those two figures are from before
@@ -734,7 +734,7 @@ anything, and one of the 47 turned out to be a refusal of a request that has
 to be answered: see below.
 
 That matters here for a reason already in this repository's record. Most of
-the 365 assertions are refusals, and a refusal nothing provokes is a refusal
+the 367 assertions are refusals, and a refusal nothing provokes is a refusal
 nobody has checked is a refusal. Two framing bugs have been found in this
 server already, and the 400 for a bare-LF request was written after an
 LF-only request turned out to get no response at all.

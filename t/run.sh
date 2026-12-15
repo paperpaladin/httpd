@@ -668,6 +668,18 @@ traw 'absolute-form is ok'    200 \
 	"GET http://x/ok.txt HTTP/1.1\r\nHost: x\r\n\r\n"
 traw 'absolute-form traversal' 403 \
 	"GET http://x/../secret.txt HTTP/1.1\r\nHost: x\r\n\r\n"
+# RFC 9112 3.2.2 is a MUST: "a server MUST accept the absolute-form in
+# requests, even though HTTP/1.1 clients will only send them in requests to
+# proxies". The two cases above are raw.py's, so the bytes were ours for the
+# one target shape the RFC requires a server to accept. curl sends it when it
+# is told the server is a proxy, which is what -x does, and then the request
+# line is curl's: measured, "GET http://127.0.0.1:PORT/ok.txt HTTP/1.1" with
+# a Proxy-Connection field this server ignores. The proxy and the origin are
+# the same process here, which is the whole point: it is not acting as a
+# proxy, it is being handed the target form a client sends to one.
+tstatus 'target: curl in proxy mode sends absolute-form' 200 /ok.txt -x "$U"
+tbody   'target: and absolute-form serves the file'  'plain text ok' \
+	/ok.txt -x "$U"
 traw 'literal NUL in target'  400 \
 	"GET /ok.txt\000x HTTP/1.1\r\nHost: x\r\n\r\n"
 traw 'literal NUL in a field' 400 \
@@ -2646,7 +2658,7 @@ else bad 'server: still running' "it died; stderr: $(cat "$TD/log")"; fi
 # This is a floor and not an equality, so the loris section failing to start
 # its second server -- 1 assertion where there are otherwise 9 -- is reported
 # once by the assertion that noticed, not twice.
-TOTAL=365
+TOTAL=367
 _tot=$((pass + fail + skip))
 printf '\nsuite: %d assertions ran, this file holds %d\n' "$_tot" "$TOTAL"
 if [ "$_tot" -lt "$TOTAL" ]; then
