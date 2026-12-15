@@ -561,6 +561,36 @@ response, the smallest regression the counter can see, the old band printed
 refill wide now, and the read-call count, which was printed and read by
 nothing, is a ceiling of 176 rather than decoration.
 
+### Fuzzing, which is not an oracle
+
+`t/fuzz.py` mutates the suite's own requests and sends them at the running
+server: 78 seeds, every request string in `t/run.sh` that holds a CRLF,
+pulled out with sed so that a case added later becomes a seed without anyone
+choosing to make it one. Eight mutation shapes, one edit per request, a seed
+the run fixes.
+
+It is not an oracle and nothing about the answers is compared against another
+implementation. What it asserts of a reply is only its shape: either nothing
+came back, which is legal for a request that never completed, or the reply
+begins with `HTTP/1.1 ` and three digits and a space and its header section
+ends somewhere. The secret file never appears in it. It cannot see a wrong
+status code, only a malformed one, and anything stronger would be a second
+implementation of the server sitting inside its own test suite.
+
+2000 mutations run in the suite, about a second. Because that happens inside
+`t/run.sh` and not in a target of its own, `make test-asan` is already a fuzz
+run under ASan and UBSan, and the stderr assertions come after it so that a
+sanitizer report provoked by a mutation lands in the log they read.
+
+A long run found nothing, which is a result rather than a reassurance:
+200,000 mutations against the sanitised build, 171,841 of them answered, 0
+anomalies, an empty sanitizer log, 27 seconds, with two other suites running
+on this machine at the time. What is still missing is the `--parse FILE` mode
+the plan asks for, which would drive the parser without a socket: at 0.3ms
+per mutation through loopback a few million mutations is twenty minutes, and
+a crash would have to be reproduced from a seed and a counter rather than
+from a file.
+
 ### What the second client can and cannot see
 
 python3's `http.client` fetches the URL curl has just fetched and both report

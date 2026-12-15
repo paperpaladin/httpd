@@ -489,6 +489,28 @@ existed at that point.
       would be a stronger statement than any list, and `--parse` would also
       make the parser testable without the 100-connection machinery. This is
       the single largest gap in the suite.
+      landed: 3 assertions, 367 -> 370, `t/fuzz.py` over the socket. The
+            seeds are every request string in `t/run.sh` holding a CRLF,
+            78 of them, extracted with sed, so a case added later becomes a
+            seed without anyone choosing to make it one. Eight mutation
+            shapes, one edit per request, a fixed seed. 2000 mutations in
+            the suite, which is about a second, and because it runs inside
+            `t/run.sh` rather than in a target of its own, `make test-asan`
+            is a fuzz run under ASan and UBSan already. A long run found
+            nothing and that is the result: 200,000 mutations against the
+            sanitised build, 171,841 answered, 0 anomalies, an empty
+            sanitizer log.
+      remains: `--parse FILE`, so the parser can be driven without a socket.
+            That is the half that would make a few million mutations cheap
+            and would let a crash be reproduced from a file rather than
+            from a seed and a counter. The socket costs about 0.3ms per
+            mutation on loopback, so 200,000 is 27 seconds and a few
+            million is twenty minutes, which is why the suite's default is
+            2000 and the long run is a command rather than a target.
+            Also remaining: what the fuzzer checks of a reply is only its
+            shape, because anything stronger is a second implementation of
+            the server. It cannot see a wrong status code, only a malformed
+            one.
 - [x] A second HTTP client as a differential: `wget`, `nghttp`, or python's
       `http.client`, run against the same fixtures.
       why: every positive assertion here is curl's reading of the response. A
