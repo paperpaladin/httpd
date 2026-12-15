@@ -376,6 +376,33 @@ traw 'LF and no CRLF anywhere'    400 \
 # --keep request would pass all four.
 traw 'CRLF throughout is served'  200 \
 	"GET /ok.txt HTTP/1.1\r\nHost: x\r\n\r\n" --keep
+# An empty line before the request line. RFC 9112 2.2: "a server that is
+# expecting to receive and parse a request-line SHOULD ignore at least one
+# empty line (CRLF) received prior to the request-line", in the interest of
+# robustness towards clients that append a CRLF after a body. This server
+# does not: it answers 400, from the same reqline-no-sp refusal as any other
+# line with no space in it. That is a SHOULD declined and not a MUST broken,
+# the README says so under the deviations, and the two assertions here are
+# what stop it being declined by accident. Nothing in the suite had ever put
+# a CRLF in front of a request line, with or without --keep: curl will not
+# send one and no raw case did.
+traw 'an empty line before the request line' 400 \
+	"\r\nGET /ok.txt HTTP/1.1\r\nHost: x\r\n\r\n" --keep
+# The shape the RFC's note is actually about, which is the second request on
+# a keep-alive connection rather than the first: a CRLF between two
+# pipelined requests. The refusal has to be confined to the message it is
+# about, so the first request is still served and only the second is 400.
+# One response, or two 400s, or two 200s are each a different defect and
+# this assertion separates them.
+raw "GET /ok.txt HTTP/1.1\r\nHost: x\r\n\r\n\r\nGET /sub/deep.txt HTTP/1.1\r\nHost: x\r\n\r\n"
+_got=$(grep '^HTTP/1\.[01] ' "$TD/raw" | tr -d '\r' | tr '\n' '|')
+if [ "$_got" = 'HTTP/1.1 200 OK|HTTP/1.1 400 Bad Request|' ]; then
+	ok 'pipeline: an empty line between two requests'
+else
+	bad 'pipeline: an empty line between two requests' \
+	    "want [HTTP/1.1 200 OK|HTTP/1.1 400 Bad Request|], got [$_got]" \
+	    "$(head -c 300 "$TD/raw")"
+fi
 # A bare LF in a BODY is not a line terminator and must not be refused: the
 # Content-Length says how many bytes follow, whatever they are.
 traw 'LF in a body is fine'       200 \
@@ -2338,6 +2365,7 @@ if [ -z "$HAP" ]; then
 	skipt 'hop: CL and TE together is resolved by the front hop' "$_why"
 	skipt 'hop: the front hop refuses two TE fields itself' "$_why"
 	skipt 'hop: the front hop refuses a control byte itself' "$_why"
+	skipt 'hop: an empty line before the request line is absorbed by the front hop' "$_why"
 else
 	# haproxy has no "bind an ephemeral port and tell me which", so the
 	# port is chosen by binding one and letting it go. That is a race
@@ -2480,6 +2508,14 @@ elif [ -n "$HOPPORT" ]; then
 		"GET /ok.txt HTTP/1.1\r\nHost: x\r\nTransfer-Encoding: chunked\r\nTransfer-Encoding: chunked\r\n\r\n0\r\n\r\n"
 	hopref 'the front hop refuses a control byte itself' \
 		"GET /ok.txt?\001 HTTP/1.1\r\nHost: x\r\n\r\n"
+	# The other direction, and the only one here where httpd is the
+	# stricter hop: RFC 9112 2.2 says a server SHOULD ignore an empty
+	# line before a request line and this one answers 400, while haproxy
+	# ignores it and forwards a request with no empty line in front of
+	# it. So the deviation is invisible from in front of a proxy, which
+	# is worth knowing before anyone decides it matters.
+	hop 'an empty line before the request line is absorbed by the front hop' 1 \
+		"\r\nGET /ok.txt HTTP/1.1\r\nHost: x\r\n\r\n"
 
 	kill "$(cat "$TD/hap.pid")" 2>/dev/null
 	rm -f "$TD/hap.pid"
@@ -2610,7 +2646,7 @@ else bad 'server: still running' "it died; stderr: $(cat "$TD/log")"; fi
 # This is a floor and not an equality, so the loris section failing to start
 # its second server -- 1 assertion where there are otherwise 9 -- is reported
 # once by the assertion that noticed, not twice.
-TOTAL=362
+TOTAL=365
 _tot=$((pass + fail + skip))
 printf '\nsuite: %d assertions ran, this file holds %d\n' "$_tot" "$TOTAL"
 if [ "$_tot" -lt "$TOTAL" ]; then

@@ -631,27 +631,27 @@ test` is green. The floor is the figure the run produces now, 248.
 Growth in the curl-driven set raises the red count and passes; growth in the
 set that needs no curl hits the exact ceiling below instead.
 
-### How many of the 362 are curl comparisons
+### How many of the 365 are curl comparisons
 
 249. The stand-in run is the measurement: an assertion that goes red when
 curl says nothing had curl for an oracle, and one that stays green did not.
-107 stay green, and that number is now a ceiling in the Makefile rather than a
-figure nobody read. The remaining six are section 16's, skipped: that run
+109 stay green, and that number is now a ceiling in the Makefile rather than a
+figure nobody read. The remaining seven are section 16's, skipped: that run
 passes `HAPROXY=` so neither number moves with an optional package.
 
-| Where the 362 go in the stand-in run | How many |
+| Where the 365 go in the stand-in run | How many |
 | --- | --- |
 | red, so curl was the oracle | 249 |
-| green, so something else was | 107 |
-| skipped, the second hop being switched off for this run | 6 |
+| green, so something else was | 109 |
+| skipped, the second hop being switched off for this run | 7 |
 
-The 107:
+The 109:
 
 | What survives a curl that says nothing | How many |
 | --- | --- |
-| `raw:` assertions, where `t/raw.py` writes the bytes and reads the reply | 75 |
+| `raw:` assertions, where `t/raw.py` writes the bytes and reads the reply | 76 |
 | `loris:`, driving its own sockets at one byte per 100ms | 8 |
-| `pipeline:`, two requests in one write through `raw.py` | 5 |
+| `pipeline:`, two requests in one write through `raw.py` | 6 |
 | `head:` and `cond:` and `range:`, counting bytes on the wire after a `raw.py` request | 4 |
 | `conc:`, five aborted transfers and `/proc/PID/status` for SIGPIPE | 2 |
 | `ifrange:`, a `cmp(1)` of a partial file curl was required not to touch | 1 |
@@ -665,11 +665,11 @@ The gate fails if it does, and it lists what survived so the new one can be
 named. Watched with a planted assertion of exactly the audited shape, two
 `sed` lookups of a field that is in no response compared to each other: the
 run reports 108 against a ceiling of 107 and prints `bogus: two absences agree`
-in the list.
+in the list, measured when the ceiling was 107.
 
 The table itself is the claim and the ceiling is only its total, which
 cannot report a swap: one assertion losing its curl while another gains one
-leaves 107 either way. Measured, by rewriting one `raw:` case as a `tstatus`
+leaves 109 either way. Measured, by rewriting one `raw:` case as a `tstatus`
 and one `tstatus` as a test of the fixture on disk. The survivors became
 `raw:63 root:1`, the total did not move, and the gate said `ok`. It compares
 the per-prefix counts against the same list as the table now, so that swap
@@ -702,17 +702,18 @@ seed, and the twelve typed files. Nothing is read from this machine, nothing
 from `$HOME`, and the only path outside the repository that is opened is
 `/proc/PID/status` for the server the suite started a moment earlier.
 Measured, not assumed: a `git clone` into an empty directory, `make`, `make
-test`, 356 passed, 0 failed, 6 skipped, the same figures as here. The six
-are the second hop, and with `HAPROXY` pointing at one it is 362 passed, 0
+test`, 358 passed, 0 failed, 7 skipped, the same figures as here. The seven
+are the second hop, and with `HAPROXY` pointing at one it is 365 passed, 0
 failed, 0 skipped.
 
-With `file(1)` absent from `PATH` as well it is 351 passed, 10 skipped, and
-every skip is printed and counted. Those are the two oracles whose absence
+With `file(1)` absent from `PATH` as well it is 354 passed, 11 skipped,
+measured with a `PATH` of symlinks to everything except `file`, and every
+skip is printed and counted. Those are the two oracles whose absence
 reduces the run, out of seven.
 
 The arithmetic is now asserted rather than left for a reader to check. The
 suite prints how many assertions it reached and fails if that is fewer than
-the 362 the file holds, because a skip keeps the total and a deleted
+the 365 the file holds, because a skip keeps the total and a deleted
 assertion does not. Watched both ways: with `file(1)` hidden the run is 335
 passed and 4 skipped and the total is still 355, and with the four `skipt`
 lines deleted as well it is 351 and red. Those two figures are from before
@@ -733,7 +734,7 @@ anything, and one of the 47 turned out to be a refusal of a request that has
 to be answered: see below.
 
 That matters here for a reason already in this repository's record. Most of
-the 362 assertions are refusals, and a refusal nothing provokes is a refusal
+the 365 assertions are refusals, and a refusal nothing provokes is a refusal
 nobody has checked is a refusal. Two framing bugs have been found in this
 server already, and the 400 for a bare-LF request was written after an
 LF-only request turned out to get no response at all.
@@ -891,6 +892,18 @@ Not implemented at all
   `Allow: GET, HEAD`, including methods the server has never heard of, where
   RFC 9110 would prefer 501. The distinction is not observable here, since
   nothing is implemented for any of them.
+- Tolerance of an empty line before a request line. RFC 9112 2.2 says a
+  server "SHOULD ignore at least one empty line (CRLF) received prior to the
+  request-line", for robustness towards clients that append a CRLF after a
+  body. This one answers 400, out of the same `reqline-no-sp` refusal as any
+  other line with no space in it, and that is a SHOULD declined rather than a
+  MUST broken. Declined because the body that would have a stray CRLF after
+  it can only arrive on a method this server refuses, and because the parser
+  has one reading of where a message starts. Two assertions pin it: a CRLF in
+  front of a request line is 400, and a CRLF between two pipelined requests
+  serves the first and refuses only the second. Behind a proxy the deviation
+  is invisible, haproxy ignoring the empty line and forwarding a request with
+  nothing in front of it, which section 16 asserts.
 
 Implemented, with a ceiling (each one is a `shortcut:` comment in the
 source naming its upgrade path)

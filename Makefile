@@ -78,9 +78,9 @@ test: all
 # -- which is `zstdf`'s defect, a figure that describes the machine. They are
 # gated by the suite proper, where they are assertions rather than skips.
 STUB_FLOOR = 249
-STUB_CEIL  = 107
-STUB_WHO = conc:2 cond:1 ctype:1 diag:5 head:2 ifrange:1 loris:8 pipeline:5 \
-           range:1 raw:75 server:1 stderr:4 zero:1
+STUB_CEIL  = 109
+STUB_WHO = conc:2 cond:1 ctype:1 diag:5 head:2 ifrange:1 loris:8 pipeline:6 \
+           range:1 raw:76 server:1 stderr:4 zero:1
 STUB = exit 0
 
 test-stub: all
