@@ -18,9 +18,11 @@ fuzzer that knows what the answer should be is a second implementation:
     never ends is an anomaly whatever the request was.
   * the secret never appears in it. That is the suite's own fixture outside
     the document root, passed in rather than written here.
-  * the connection was accepted at all. Once the server is gone, every
-    later mutation gets ECONNREFUSED, so the first one is the finding and
-    the rest are noise: the run stops there.
+  * the connection was accepted at all, on one of two attempts 50ms apart.
+    Once the server is gone, every later mutation gets ECONNREFUSED, so the
+    first one is the finding and the rest are noise: the run stops there.
+    One refusal is not a finding, because a server at its connection cap
+    refuses and recovers.
   * the reply arrived. The client shuts its write side after sending, so a
     server that cannot decide has EOF to decide on and a timeout means it
     is still waiting for bytes that will never come.
@@ -35,6 +37,7 @@ matched nothing is the failure mode this is most likely to have.
 import random
 import socket
 import sys
+import time
 
 if len(sys.argv) != 5:
     sys.exit(__doc__.strip().splitlines()[2].strip())
@@ -93,10 +96,22 @@ replied = 0
 for _ in range(count):
     req = mutate(rng.choice(seeds))
     sent += 1
-    try:
-        s = socket.create_connection(("127.0.0.1", port), timeout=4)
-    except OSError as e:
-        bad.append("connect failed after %d mutations: %s" % (sent, e))
+    # Twice, 50ms apart, before calling a refused connection a finding. A
+    # server at its connection cap refuses and the suite says elsewhere that
+    # a client which cannot be accepted is not evidence about anything: at
+    # MAXCONN=8, which `make test-maxconn` builds, these 2000 sequential
+    # connections can meet a full accept queue. A server that is gone fails
+    # both attempts, so the thing this is here to catch still fails.
+    s = None
+    for _attempt in (0, 1):
+        try:
+            s = socket.create_connection(("127.0.0.1", port), timeout=4)
+            break
+        except OSError as e:
+            why = e
+            time.sleep(0.05)
+    if s is None:
+        bad.append("connect failed twice after %d mutations: %s" % (sent, why))
         break
     try:
         s.sendall(req)

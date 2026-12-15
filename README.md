@@ -677,6 +677,28 @@ the per-prefix counts against the same list as the table now, so that swap
 prints `the survivors are [... raw:63 root:1 ...], this Makefile names [...
 raw:64 ...]`.
 
+### A fuzz run's connection refusals, and one failure not reproduced
+
+`t/fuzz.py` opens one connection per mutation, 2000 of them in about a
+second, and a refused connection used to be a finding on the first refusal.
+That conflates two things. A server that is gone refuses every connection
+after it died, which is what the check is for; a server at its connection
+cap refuses and then recovers, which the concurrency section already says is
+not evidence about anything, and `make test-maxconn` builds a server whose
+cap is 8. It takes two refusals 50ms apart now. Watched against a port with
+nothing behind it, which still reports `connect failed twice` and exits 1.
+
+That change was prompted by one failure that has not been reproduced: a
+`make test-maxconn` run with a proxy present reported 369 green and 1 red
+out of 370, while two other suites were running on this machine. The name of
+the failing assertion was lost, by a grep over the output that kept the
+summary line and dropped the indented detail under it, which is a mistake
+worth recording on its own. Nine runs of the same configuration since, three
+without a proxy and six with, are 363 and 370 green. So the cause is not
+established and the connection-refusal change above is a guess about it; what
+is established is that one run in ten failed and that nothing has failed
+since.
+
 ### A skip that fired on the server, not on the oracle
 
 That run used to end with 2 skips as well, and they were the shape the
