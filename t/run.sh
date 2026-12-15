@@ -2534,7 +2534,76 @@ elif [ -n "$HOPPORT" ]; then
 fi
 
 # ---------------------------------------------------------------------------
-# 17. nothing on stderr
+# 17. a fuzzer over the request parser, seeded with this file's own requests
+#
+# A hundred hand-written malformed requests cover the cases somebody thought
+# of. The seeds here are every request string in this file that contains a
+# CRLF, pulled out of it with sed, which is 78 of them: every shape anyone
+# thought to hand this server becomes a starting point, including the
+# malformed ones, and a case added tomorrow becomes a seed without anyone
+# deciding to make it one.
+#
+# What is asserted of each reply is deliberately little, because a fuzzer
+# that knows what the answer should be is a second implementation of the
+# server. Either nothing came back, which is legal for a request that never
+# completed, or the reply begins with a status line of the right shape and
+# its header section ends. The secret file never appears. The server is
+# still there afterwards, by a curl request rather than by kill -0.
+#
+# This runs inside the suite rather than in a target of its own, so `make
+# test-asan`, which runs this whole file against the sanitised build, is a
+# fuzz run under ASan and UBSan without a second harness. Section 18's
+# stderr assertions come after it on purpose: a sanitizer report provoked
+# here lands in the log they read.
+#
+# HTTPD_FUZZ sets the mutation count, default 2000, which takes about a
+# second: 400 connect-send-receive round trips on loopback measure 0.06s.
+# A longer run is the same command with a bigger number, and what a long one
+# found is in the README rather than in the suite's running time.
+# ---------------------------------------------------------------------------
+FUZZN=${HTTPD_FUZZ:-2000}
+# The floor under the seed count is the point of this assertion. A sed that
+# matches nothing produces an empty seed list, and a fuzzer with no seeds
+# reports "0 anomalies" like any other clean run, which is the shape this
+# collection keeps finding: a harness silently doing nothing. t/fuzz.py
+# refuses an empty list as well, and both guards were watched by pointing
+# the sed at a pattern that matches no line.
+sed -n 's/.*"\([A-Z][A-Z]*  *[^"]*\\r\\n[^"]*\)".*/\1/p' "$ROOT/t/run.sh" \
+	| sort -u | grep -v '\$' >"$TD/seeds"
+_ns=$(wc -l <"$TD/seeds")
+if [ "$_ns" -ge 60 ]; then
+	ok "fuzz: $_ns request seeds taken out of t/run.sh"
+else
+	bad 'fuzz: request seeds taken out of t/run.sh' \
+	    "only $_ns seeds, floor is 60: the extraction matched nothing much"
+fi
+
+python3 "$ROOT/t/fuzz.py" "$PORT" "$FUZZN" 20261213 "$SECRET" \
+	<"$TD/seeds" >"$TD/fuzz" 2>&1
+_frc=$?
+_fsum=$(sed -n 's/^fuzz: \([0-9].*\)$/\1/p' "$TD/fuzz")
+_freplies=$(printf '%s' "$_fsum" | sed -n 's/.*, \([0-9]*\) replies.*/\1/p')
+# The reply count is read and floored because "0 anomalies" is also true of
+# a run that reached nothing. A truncating mutation gets no reply by right,
+# so the floor is a quarter of the mutations rather than all of them;
+# measured, 1727 of 2000 were answered.
+if [ "$_frc" != 0 ]; then
+	bad "fuzz: $FUZZN mutations, no anomalies" "$(head -11 "$TD/fuzz")"
+elif [ -z "$_freplies" ] || [ "$_freplies" -lt $((FUZZN / 4)) ]; then
+	bad "fuzz: $FUZZN mutations, no anomalies" \
+	    "only $_freplies of $FUZZN mutations were answered at all" \
+	    "$(cat "$TD/fuzz")"
+else
+	ok "fuzz: $_fsum"
+fi
+
+# And the server is still serving. A fuzzer that killed it on its last
+# mutation would otherwise be reported by nothing until the kill -0 at the
+# end of the file, which cannot tell a live server from a wedged one.
+tstatus 'fuzz: the server still serves afterwards' 200 /ok.txt
+
+# ---------------------------------------------------------------------------
+# 18. nothing on stderr
 #
 # Under `make test-asan` this is where a sanitizer report lands, and a report
 # that does not happen to kill the process would otherwise go unnoticed.
@@ -2568,7 +2637,7 @@ tquiet 'the -t 0 server' "$TD/log3"
 tquiet 'the deep-root server' "$TD/log4"
 
 # ---------------------------------------------------------------------------
-# 18. the other half of the refusal surface: what it says on stderr
+# 19. the other half of the refusal surface: what it says on stderr
 #
 # A server that answers every request with a status code still has a second
 # way of refusing, which is to refuse to start. Those messages had no
@@ -2658,7 +2727,7 @@ else bad 'server: still running' "it died; stderr: $(cat "$TD/log")"; fi
 # This is a floor and not an equality, so the loris section failing to start
 # its second server -- 1 assertion where there are otherwise 9 -- is reported
 # once by the assertion that noticed, not twice.
-TOTAL=367
+TOTAL=370
 _tot=$((pass + fail + skip))
 printf '\nsuite: %d assertions ran, this file holds %d\n' "$_tot" "$TOTAL"
 if [ "$_tot" -lt "$TOTAL" ]; then

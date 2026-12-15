@@ -631,21 +631,21 @@ test` is green. The floor is the figure the run produces now, 248.
 Growth in the curl-driven set raises the red count and passes; growth in the
 set that needs no curl hits the exact ceiling below instead.
 
-### How many of the 367 are curl comparisons
+### How many of the 370 are curl comparisons
 
-251. The stand-in run is the measurement: an assertion that goes red when
+252. The stand-in run is the measurement: an assertion that goes red when
 curl says nothing had curl for an oracle, and one that stays green did not.
-109 stay green, and that number is now a ceiling in the Makefile rather than a
+111 stay green, and that number is now a ceiling in the Makefile rather than a
 figure nobody read. The remaining seven are section 16's, skipped: that run
 passes `HAPROXY=` so neither number moves with an optional package.
 
-| Where the 367 go in the stand-in run | How many |
+| Where the 370 go in the stand-in run | How many |
 | --- | --- |
-| red, so curl was the oracle | 251 |
-| green, so something else was | 109 |
+| red, so curl was the oracle | 252 |
+| green, so something else was | 111 |
 | skipped, the second hop being switched off for this run | 7 |
 
-The 109:
+The 111:
 
 | What survives a curl that says nothing | How many |
 | --- | --- |
@@ -658,6 +658,7 @@ The 109:
 | `stderr:`, one per server's log, and `server:`, a `kill -0` | 5 |
 | `zero:`, a silent connection reaped by a `-t 0` server | 1 |
 | `diag:`, four bad command lines and the enumeration of the diagnostics | 5 |
+| `fuzz:`, the seed count out of `t/run.sh` and the mutation run itself | 2 |
 | `ctype:`, the entry count of the MIME table against `httpd.c` | 1 |
 
 None of those is vacuous, but nothing was stopping the number from growing.
@@ -669,7 +670,7 @@ in the list, measured when the ceiling was 107.
 
 The table itself is the claim and the ceiling is only its total, which
 cannot report a swap: one assertion losing its curl while another gains one
-leaves 109 either way. Measured, by rewriting one `raw:` case as a `tstatus`
+leaves 111 either way. Measured, by rewriting one `raw:` case as a `tstatus`
 and one `tstatus` as a test of the fixture on disk. The survivors became
 `raw:63 root:1`, the total did not move, and the gate said `ok`. It compares
 the per-prefix counts against the same list as the table now, so that swap
@@ -702,18 +703,18 @@ seed, and the twelve typed files. Nothing is read from this machine, nothing
 from `$HOME`, and the only path outside the repository that is opened is
 `/proc/PID/status` for the server the suite started a moment earlier.
 Measured, not assumed: a `git clone` into an empty directory, `make`, `make
-test`, 360 passed, 0 failed, 7 skipped, the same figures as here. The seven
-are the second hop, and with `HAPROXY` pointing at one it is 367 passed, 0
+test`, 363 passed, 0 failed, 7 skipped, the same figures as here. The seven
+are the second hop, and with `HAPROXY` pointing at one it is 370 passed, 0
 failed, 0 skipped.
 
-With `file(1)` absent from `PATH` as well it is 356 passed, 11 skipped,
+With `file(1)` absent from `PATH` as well it is 359 passed, 11 skipped,
 measured with a `PATH` of symlinks to everything except `file`, and every
 skip is printed and counted. Those are the two oracles whose absence
 reduces the run, out of seven.
 
 The arithmetic is now asserted rather than left for a reader to check. The
 suite prints how many assertions it reached and fails if that is fewer than
-the 367 the file holds, because a skip keeps the total and a deleted
+the 370 the file holds, because a skip keeps the total and a deleted
 assertion does not. Watched both ways: with `file(1)` hidden the run is 335
 passed and 4 skipped and the total is still 355, and with the four `skipt`
 lines deleted as well it is 351 and red. Those two figures are from before
@@ -734,7 +735,7 @@ anything, and one of the 47 turned out to be a refusal of a request that has
 to be answered: see below.
 
 That matters here for a reason already in this repository's record. Most of
-the 367 assertions are refusals, and a refusal nothing provokes is a refusal
+the 370 assertions are refusals, and a refusal nothing provokes is a refusal
 nobody has checked is a refusal. Two framing bugs have been found in this
 server already, and the 400 for a bare-LF request was written after an
 LF-only request turned out to get no response at all.

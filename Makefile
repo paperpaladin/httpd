@@ -77,10 +77,10 @@ test: all
 # and the survivor list with an optional package rather than with the suite
 # -- which is `zstdf`'s defect, a figure that describes the machine. They are
 # gated by the suite proper, where they are assertions rather than skips.
-STUB_FLOOR = 251
-STUB_CEIL  = 109
-STUB_WHO = conc:2 cond:1 ctype:1 diag:5 head:2 ifrange:1 loris:8 pipeline:6 \
-           range:1 raw:76 server:1 stderr:4 zero:1
+STUB_FLOOR = 252
+STUB_CEIL  = 111
+STUB_WHO = conc:2 cond:1 ctype:1 diag:5 fuzz:2 head:2 ifrange:1 loris:8 \
+           pipeline:6 range:1 raw:76 server:1 stderr:4 zero:1
 STUB = exit 0
 
 test-stub: all
