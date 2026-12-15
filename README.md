@@ -169,6 +169,62 @@ socket and becomes the next request on a keep-alive connection. The assertion
 `pipeline. Body is not a request` sends a request whose 39-byte body reads
 `GET /sub/deep.txt HTTP/1.1...` and requires exactly one response.
 
+### The second hop
+
+Those three refusals are justified by what a next hop would do with the same
+bytes, and until section 16 of the suite existed they were asserted against
+this server's own status code, which is this server agreeing with itself.
+haproxy 3.0.11 now stands in front of the `-t 5` server and the pair is asked
+instead: one message in at the front, and the question is how many requests
+come out of the far side and whether any of them is one the client never
+sent. The smuggled request is `GET /sub/deep.txt`, whose body is the single
+line `deep`, and that string is what each assertion greps for: a response the
+client did not ask for is the defect, and the response count does not always
+move when it happens.
+
+What the pair answers, measured:
+
+| Message sent to the front hop | What the pair does |
+| --- | --- |
+| a request with `GET /sub/deep.txt` in its 39-byte `Content-Length` body, then a real request | two 200s, both for `/ok.txt`, no `deep` |
+| the same with the body chunked | the same |
+| `Content-Length` and `Transfer-Encoding: chunked` together | haproxy drops the `Content-Length`, reads the body as chunked, forwards one unambiguous request, and discards the bytes after the terminating chunk: one 200 |
+| two `Transfer-Encoding` fields | haproxy's own 400, and httpd never sees it |
+| a control byte in the query | haproxy's own 400, and httpd never sees it |
+
+The last two rows are the limit of what a second hop can measure here. Both
+are shapes this repository found a bug behind, and for both the front hop
+refuses the message itself, so a defect planted in httpd's refusal of them
+leaves section 16 green. What the rows are worth is the other half: an
+independent implementation calls the same bytes malformed, which is the
+outside authority those two refusals did not have. Which hop answered is read
+off the reason phrase, because haproxy writes `400 Bad request` where this
+server writes `400 Bad Request`.
+
+The two assertions that do reach httpd were watched red, each in a scratch
+copy with the drainer broken one way. With the `Content-Length` drain not
+consuming, the client gets two 200s and one of them carries `deep`: the
+client asked for `/ok.txt` twice and got `/sub/deep.txt` once, which is the
+desynchronisation itself rather than an argument about it. With the chunk
+data drain not consuming, it gets a 400 and one 200. Each plant kills exactly
+one assertion, and neither touches the `CL` and `TE` row, because for that
+shape the ambiguity is resolved at the front hop.
+
+haproxy does not have to be installed, and is not installed on the machine
+this was measured on. Three packages out of the Debian archive, unpacked into
+a directory, no root and nothing on the system path:
+
+```sh
+apt-get download haproxy libopentracing-c-wrapper0t64 libopentracing1
+for f in *.deb; do dpkg-deb -x "$f" root; done
+```
+
+2.7MB. `HAPROXY` points at a wrapper that sets `LD_LIBRARY_PATH` to
+`root/usr/lib/x86_64-linux-gnu` and execs `root/usr/sbin/haproxy`, or at an
+installed one. Unset, the six assertions are six counted skips; set to the
+empty string, the section does not go looking, which is what `make test-stub`
+passes so that its two counts cannot move with an optional package.
+
 ### Mutation testing of the security property
 
 Three mutants were built and run through the whole suite:
@@ -478,8 +534,8 @@ server on a real socket, and the thing asserted is the status code curl
 reports, the header block curl saved, or the bytes curl wrote to a file.
 Nothing in the suite inspects httpd's memory or trusts it about anything.
 
-Six other outside authorities are used where curl cannot answer. The table
-below lists eight rows, and the first is curl itself, `raw.py` is ours, which
+Seven other outside authorities are used where curl cannot answer. The table
+below lists nine rows, and the first is curl itself, `raw.py` is ours, which
 the section above says plainly, so it is not among them:
 
 | Oracle | What it decides | Why it is independent |
@@ -491,6 +547,7 @@ the section above says plainly, so it is not among them:
 | `/proc/PID/status` | SIGPIPE is ignored | the kernel's own view of the live process |
 | `/proc/PID/io` | the 10MB file is read once, not twice | the kernel counts the reads, so a server that works and is half the speed is visible |
 | python3 `http.client` | status and one field per request, 22 of them | a second client, parsing the status line and the field section itself, sharing no code with curl |
+| `haproxy` | whether a message with ambiguous framing desynchronises a pair of hops | a real intermediary, which has to frame the message to forward it |
 | `t/raw.py` | malformed requests | **ours**, and therefore the weakest, see below |
 
 The `/proc/PID/io` row had the same slack as the stub floor. It allowed
@@ -574,12 +631,21 @@ test` is green. The floor is the figure the run produces now, 248.
 Growth in the curl-driven set raises the red count and passes; growth in the
 set that needs no curl hits the exact ceiling below instead.
 
-### How many of the 355 are curl comparisons
+### How many of the 361 are curl comparisons
 
 248. The stand-in run is the measurement: an assertion that goes red when
 curl says nothing had curl for an oracle, and one that stays green did not.
 107 stay green, and that number is now a ceiling in the Makefile rather than a
-figure nobody read:
+figure nobody read. The remaining six are section 16's, skipped: that run
+passes `HAPROXY=` so neither number moves with an optional package.
+
+| Where the 361 go in the stand-in run | How many |
+| --- | --- |
+| red, so curl was the oracle | 248 |
+| green, so something else was | 107 |
+| skipped, the second hop being switched off for this run | 6 |
+
+The 107:
 
 | What survives a curl that says nothing | How many |
 | --- | --- |
@@ -626,6 +692,7 @@ what the skip asks about now. Both branches were watched: with a stand-in
 that rejects only `--etag-save` and execs the real curl otherwise, the run is 337
 passed and 2 skipped and the total is still 355; with the stand-in that
 says nothing, the two are failures and the run has no skips in it at all.
+Both runs predate the second hop, so each is six skips larger today.
 
 ### What a clone gets
 
@@ -635,18 +702,22 @@ seed, and the twelve typed files. Nothing is read from this machine, nothing
 from `$HOME`, and the only path outside the repository that is opened is
 `/proc/PID/status` for the server the suite started a moment earlier.
 Measured, not assumed: a `git clone` into an empty directory, `make`, `make
-test`, 355 passed, 0 failed, 0 skipped, the same figures as here.
+test`, 355 passed, 0 failed, 6 skipped, the same figures as here. The six
+are the second hop, and with `HAPROXY` pointing at one it is 361 passed, 0
+failed, 0 skipped.
 
-With `file(1)` absent from `PATH` it is 351 passed, 4 skipped, and the four
-skips are printed and counted. That is the only oracle whose absence reduces
-the run, and it is one of six.
+With `file(1)` absent from `PATH` as well it is 351 passed, 10 skipped, and
+every skip is printed and counted. Those are the two oracles whose absence
+reduces the run, out of seven.
 
 The arithmetic is now asserted rather than left for a reader to check. The
 suite prints how many assertions it reached and fails if that is fewer than
-the 355 the file holds, because a skip keeps the total and a deleted
+the 361 the file holds, because a skip keeps the total and a deleted
 assertion does not. Watched both ways: with `file(1)` hidden the run is 335
 passed and 4 skipped and the total is still 355, and with the four `skipt`
-lines deleted as well it is 351 and red.
+lines deleted as well it is 351 and red. Those two figures are from before
+the second hop was added and the floor was 355; the run they describe is now
+six skips larger either way.
 
 ## The refusal surface, and how much of it the suite provokes
 
@@ -662,7 +733,7 @@ anything, and one of the 47 turned out to be a refusal of a request that has
 to be answered: see below.
 
 That matters here for a reason already in this repository's record. Most of
-the 355 assertions are refusals, and a refusal nothing provokes is a refusal
+the 361 assertions are refusals, and a refusal nothing provokes is a refusal
 nobody has checked is a refusal. Two framing bugs have been found in this
 server already, and the 400 for a bare-LF request was written after an
 LF-only request turned out to get no response at all.
@@ -888,8 +959,8 @@ source naming its upgrade path)
 
   Watched red with the fix reverted, by making the shrink a no-op: the first
   row becomes exit 0 with no reports. The whole suite passes under
-  `-DHTTPD_EXACT_IN` as well as without it, 355 either way, so the flag is
-  not a second code path with its own behaviour.
+  `-DHTTPD_EXACT_IN` as well as without it, 355 either way when that was
+  measured, so the flag is not a second code path with its own behaviour.
 
   What this does not reach is the `out[65536]` response buffer, which has
   the same shape and no untrusted input in it.

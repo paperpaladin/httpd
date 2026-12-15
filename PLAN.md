@@ -135,14 +135,23 @@ Ranked by how little of each is ours.
    kernel's own view of the live process, and bit 12 of `SigIgn` is the only
    way to distinguish "ignores SIGPIPE" from "has not been sent one yet".
 
-4. `t/raw.py`. The weakest, and necessary. curl is a correct client: it
+4. `haproxy`. A real intermediary, which has to frame a message in order to
+   forward it, so for a message with two framings it has to pick one. That
+   makes it the only oracle here that can answer the question the smuggling
+   refusals are about, which is not what this server answers but whether two
+   hops can be made to disagree. Optional, and three unpacked packages away
+   rather than installed; section 16 of the suite says how. Its limit is that
+   it refuses the most interesting shapes itself, so httpd is never consulted
+   for them.
+
+5. `t/raw.py`. The weakest, and necessary. curl is a correct client: it
    will not put a space before a colon, send two conflicting
    `Content-Length` fields, write an 83-digit chunk size, or dribble a request
    line one byte per second. These assertions are printed with a `raw:` prefix
    to mark that the request is ours even though the verdict is httpd's.
 
-5. The refusal surface, enumerated out of `httpd.c`. Not an outside
-   authority, and not a comparison: it answers the one question the four
+6. The refusal surface, enumerated out of `httpd.c`. Not an outside
+   authority, and not a comparison: it answers the one question the five
    oracles above cannot, which is whether anything provoked a given refusal
    at all. `make test-refusals` builds with every refusal naming itself,
    runs the whole suite against it, and compares the names that fired
@@ -150,7 +159,7 @@ Ranked by how little of each is ours.
    because it found a refusal that should not exist (505 for HTTP/1.9) and
    a containment check whose second half nothing reached.
 
-6. Mutation testing, by hand, recorded in README.md. Not an oracle for the
+7. Mutation testing, by hand, recorded in README.md. Not an oracle for the
    program but for the suite. Thirty-four mutants of the program so far:
    deleting the `realpath` containment check, deleting it together with the
    `..` refusal, deleting the `..` refusal alone (survives, and the README
@@ -498,6 +507,36 @@ existed at that point.
       and asserted only against this server's own status code. Putting a
       second hop behind it turns "we refuse this" into "the pair cannot be
       desynchronised".
+      premise: this item was never written down as blocked, but it read as
+            one, on the assumption that an intermediary means installing a
+            server. It does not. `apt-cache policy` reports nginx, haproxy,
+            varnish and squid all as candidates on this machine, and
+            haproxy runs from three packages downloaded and unpacked into a
+            directory with `dpkg-deb -x`: no root, nothing on the system
+            path, 2.7MB, the libopentracing pair being the only
+            dependencies it does not already find. That is the fourth
+            BLOCKED-shaped premise in this collection to come apart on one
+            command.
+      landed: 6 assertions, 355 -> 361, haproxy 3.0.11 in front of the
+            `-t 5` server. A request hidden in a Content-Length body and
+            one hidden in a chunked body stay bodies at both hops; CL and
+            TE together is resolved to chunked at the front hop and
+            forwarded once; two Transfer-Encoding fields and a control byte
+            in the query are refused by the front hop itself. Watched red
+            with the Content-Length drain and the chunk data drain each
+            broken in a scratch copy, one assertion apiece. Unset, HAPROXY
+            makes the six counted skips; set empty, the section does not
+            look, which is what test-stub passes.
+      remains: the two shapes this repository found bugs behind are the two
+            the front hop refuses itself, so httpd is not consulted for
+            them and a defect planted in its refusal leaves the section
+            green. What the pair measures is the drainer. A second
+            intermediary that forwards more than haproxy does, varnish or
+            squid, would be the way to reach those two from behind a hop;
+            both are candidates by the same `apt-cache policy`. And httpd
+            proxying to httpd, which is what this item's title asks for, is
+            still not possible, there being no proxy mode here and no plan
+            for one.
 - [x] `strace -c` or `/proc/PID/io` in the suite, asserting that serving a
       10MB file does not read it twice.
       why: the pump's efficiency is currently unmeasured, and the obvious
