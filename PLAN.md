@@ -385,9 +385,34 @@ existed at that point.
             redirecting a slashed directory as well (17), and the query
             dropped (1).
 - [ ] `multipart/byteranges` for multi-range requests.
-      why: the only RFC feature currently refused with a status code that the
-      RFC does not sanction for that case. `curl --range 0-1,5-6` parses the
-      multipart body itself, so the oracle exists and is in use already.
+      why: a single range is served in all three forms and two ranges are
+      not served at all. This was the only RFC feature answered with a
+      status code the RFC does not sanction for the case, and that half is
+      done: the Range header is ignored now and the whole representation is
+      sent, which 14.2 permits.
+      premise: the why: used to end "`curl --range 0-1,5-6` parses the
+            multipart body itself, so the oracle exists and is in use
+            already". It does not, and a check written to that sentence
+            would have compared the wrong bytes. Measured against a
+            canned 206 from a socket that answers one request: curl 8.14.1
+            writes all 145 bytes of the multipart body to the output file,
+            boundary lines, per-part `Content-Type` and `Content-Range`
+            included, and splits nothing. There is no option that changes
+            it. So this item has no oracle yet, which is the reason it is
+            not next: the body format is the whole of the feature, and
+            writing a parser for it in `t/run.sh` would be checking our
+            bytes with our reading of them.
+      oracle: two candidates, neither in use. python3's `email` parser knows
+            multipart syntax from RFC 2046 and shares no code with curl or
+            with this server, which is the same standing as the
+            `http.client` differential already here. Stronger, and the one
+            to try first: a server that does build the body. nginx is a
+            candidate package on this machine by `apt-cache policy`, and
+            the same three-command download-and-unpack that got haproxy in
+            front of this server would get one to compare part boundaries
+            against. Not measured: only haproxy was unpacked, and the
+            nginx download attempted here 404'd on a security-pool URL for
+            a version the index had already moved past.
 - [x] ~~Accept a bare LF as a line terminator, behind a flag that defaults
       off~~ -- struck. Refuse it with an answer instead.
       why: RFC 9112 2.2 permits recognising it, the README lists refusing it
