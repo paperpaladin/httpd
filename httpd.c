@@ -808,11 +808,19 @@ static int ifrange_ok(const char *v, const char *etag,
  * does not know, is IGNORED and the whole representation is sent. Returning
  * 416 for a typo would break a client that sent a Range it did not need.
  *
- * shortcut: one range only. A multi-range request is refused with 416
- * rather than answered with multipart/byteranges, which needs a boundary
- * generator, a per-part header block and a second body pump. Named in the
- * README as a deviation, because RFC 9110 14.2 would allow ignoring the
- * header and sending 200 instead, and 416 is the louder answer.
+ * shortcut: one range only. A multi-range request is answered with the whole
+ * representation rather than with multipart/byteranges, which needs a
+ * boundary generator, a per-part header block and a second body pump. The
+ * upgrade path is that body pump; the status code is not part of it.
+ *
+ * It used to be 416, called a deliberate deviation in the README, and that
+ * was a wrong answer rather than a loud one. RFC 9110 15.5.17 defines 416
+ * for a set of ranges of which none is satisfiable, or for an excessive
+ * number of small or overlapping ranges; "bytes=0-1,5-6" on a 14-byte file
+ * is neither, so the code asserted something untrue about the request. The
+ * sanctioned answer for a server that will not serve a range is 14.2's "A
+ * server MAY ignore the Range header field", which is a 200 with everything
+ * in it, and which is what the malformed and unknown-unit cases already do.
  */
 static int parse_range(const char *v, off_t size, off_t *first, off_t *last)
 {
@@ -827,8 +835,7 @@ static int parse_range(const char *v, off_t size, off_t *first, off_t *last)
 	p++;
 	while (*p == ' ' || *p == '\t') p++;
 
-	if (strchr(p, ','))
-		return REFUSE("range-multiple", 416); /* multiple ranges */
+	if (strchr(p, ',')) return 0;                    /* multiple ranges */
 
 	if (*p == '-') {                                 /* suffix-length */
 		p++;

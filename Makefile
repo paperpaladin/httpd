@@ -77,7 +77,7 @@ test: all
 # and the survivor list with an optional package rather than with the suite
 # -- which is `zstdf`'s defect, a figure that describes the machine. They are
 # gated by the suite proper, where they are assertions rather than skips.
-STUB_FLOOR = 248
+STUB_FLOOR = 249
 STUB_CEIL  = 107
 STUB_WHO = conc:2 cond:1 ctype:1 diag:5 head:2 ifrange:1 loris:8 pipeline:5 \
            range:1 raw:75 server:1 stderr:4 zero:1
@@ -188,7 +188,7 @@ test-maxconn: httpd.c
 # That is `tarx`'s hole, where `comm` against a file the extractor never
 # wrote printed nothing and three checks passed having compared nothing. The
 # floor is the measured figure, so it moves deliberately.
-REFUSALS_FLOOR = 61
+REFUSALS_FLOOR = 60
 REFUSALS_PROVOKED = bare-lf chunk-body-too-large chunk-data-no-crlf \
 	chunk-not-hex chunk-overflow chunk-size-digits chunk-size-empty \
 	chunk-size-line-long chunk-size-no-crlf chunk-trailer-long \
@@ -201,7 +201,7 @@ REFUSALS_PROVOKED = bare-lf chunk-body-too-large chunk-data-no-crlf \
 	method-not-tchar not-regular-file open-denied outside-docroot \
 	pct-control-byte \
 	pct-not-hex pct-nul range-first-overflow range-first-past-end \
-	range-multiple range-suffix-zero reqline-no-sp reqline-no-version \
+	range-suffix-zero reqline-no-sp reqline-no-version \
 	request-timeout resolve-denied resolve-missing \
 	segment-dotdot segment-dotfile target-control-byte \
 	target-empty-or-space target-network-path target-not-origin-form \

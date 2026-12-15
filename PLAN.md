@@ -69,7 +69,7 @@ On the wire:
 Status codes are part of the contract because the suite asserts them: 200,
 206, 301, 304, 400, 403, 404, 405, 408, 413, 414, 416, 431, 501, 505. Each
 one is also decided at exactly one place in `httpd.c` and the 4xx and 5xx
-places are counted: 61 of them, and the suite provokes 55. The six it does
+places are counted: 60 of them, and the suite provokes 54. The six it does
 not are named in the Makefile with what each would take, and five of those
 cannot be provoked by any request at all. The eight messages httpd can print
 on stderr are enumerated the same way and four of them are provoked.

@@ -1324,11 +1324,29 @@ t416 'range on empty file' /empty.txt '0-0'   0
 # read. Nothing provoked this branch until the refusal surface was counted.
 t416 'first-pos overflows'  /ok.txt '99999999999999999999-' 14
 
-# A multi-range request. This server refuses it rather than building a
-# multipart/byteranges body; RFC 9110 14.2 would also allow ignoring the
-# header and sending 200, so this is a deviation and it is deliberate.
-t416 'multi-range refused'  /ok.txt '0-1,5-6'  14
-t416 'multi-range on big'   /big.bin '0-1,5-6' "$B"
+# A multi-range request. This server does not build a multipart/byteranges
+# body and it used to say so with a 416, which is a wrong answer and not
+# merely a loud one: RFC 9110 15.5.17 gives 416 for a set of ranges of which
+# none is satisfiable, or for an excessive number of small or overlapping
+# ranges, and "0-1,5-6" on a 14-byte file is neither. 14.2's "A server MAY
+# ignore the Range header field" is the sanctioned answer, so the request is
+# answered with the whole representation, the same as the malformed and
+# unknown-unit cases below.
+tstatus 'range: multi-range is ignored, not refused' 200 /ok.txt \
+	-H 'Range: bytes=0-1,5-6'
+tbody   'range: and the whole file comes back' 'plain text ok' /ok.txt \
+	-H 'Range: bytes=0-1,5-6'
+# The same on the 10MB fixture, where "the whole representation" is worth
+# checking byte for byte: a 200 whose body is the first range alone would
+# pass a status assertion and a header assertion both.
+fetch /big.bin -H 'Range: bytes=0-1,5-6'
+if [ "$ST" = 200 ] && cmp -s "$BIG" "$TD/b"; then
+	ok 'range: multi-range on the 10MB fixture is all of it'
+else
+	bad 'range: multi-range on the 10MB fixture is all of it' \
+	    "status [$ST], $(wc -c <"$TD/b") bytes of $BIGSZ" \
+	    "$(cmp "$BIG" "$TD/b" 2>&1 | head -2)"
+fi
 
 # Malformed or unknown-unit Range: IGNORED, whole body, 200. Not 416 --
 # these are the cases RFC 9110 14.2 says to ignore, and confusing them with
@@ -2592,7 +2610,7 @@ else bad 'server: still running' "it died; stderr: $(cat "$TD/log")"; fi
 # This is a floor and not an equality, so the loris section failing to start
 # its second server -- 1 assertion where there are otherwise 9 -- is reported
 # once by the assertion that noticed, not twice.
-TOTAL=361
+TOTAL=362
 _tot=$((pass + fail + skip))
 printf '\nsuite: %d assertions ran, this file holds %d\n' "$_tot" "$TOTAL"
 if [ "$_tot" -lt "$TOTAL" ]; then

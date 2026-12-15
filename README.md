@@ -631,17 +631,17 @@ test` is green. The floor is the figure the run produces now, 248.
 Growth in the curl-driven set raises the red count and passes; growth in the
 set that needs no curl hits the exact ceiling below instead.
 
-### How many of the 361 are curl comparisons
+### How many of the 362 are curl comparisons
 
-248. The stand-in run is the measurement: an assertion that goes red when
+249. The stand-in run is the measurement: an assertion that goes red when
 curl says nothing had curl for an oracle, and one that stays green did not.
 107 stay green, and that number is now a ceiling in the Makefile rather than a
 figure nobody read. The remaining six are section 16's, skipped: that run
 passes `HAPROXY=` so neither number moves with an optional package.
 
-| Where the 361 go in the stand-in run | How many |
+| Where the 362 go in the stand-in run | How many |
 | --- | --- |
-| red, so curl was the oracle | 248 |
+| red, so curl was the oracle | 249 |
 | green, so something else was | 107 |
 | skipped, the second hop being switched off for this run | 6 |
 
@@ -702,8 +702,8 @@ seed, and the twelve typed files. Nothing is read from this machine, nothing
 from `$HOME`, and the only path outside the repository that is opened is
 `/proc/PID/status` for the server the suite started a moment earlier.
 Measured, not assumed: a `git clone` into an empty directory, `make`, `make
-test`, 355 passed, 0 failed, 6 skipped, the same figures as here. The six
-are the second hop, and with `HAPROXY` pointing at one it is 361 passed, 0
+test`, 356 passed, 0 failed, 6 skipped, the same figures as here. The six
+are the second hop, and with `HAPROXY` pointing at one it is 362 passed, 0
 failed, 0 skipped.
 
 With `file(1)` absent from `PATH` as well it is 351 passed, 10 skipped, and
@@ -712,7 +712,7 @@ reduces the run, out of seven.
 
 The arithmetic is now asserted rather than left for a reader to check. The
 suite prints how many assertions it reached and fails if that is fewer than
-the 361 the file holds, because a skip keeps the total and a deleted
+the 362 the file holds, because a skip keeps the total and a deleted
 assertion does not. Watched both ways: with `file(1)` hidden the run is 335
 passed and 4 skipped and the total is still 355, and with the four `skipt`
 lines deleted as well it is 351 and red. Those two figures are from before
@@ -721,7 +721,7 @@ six skips larger either way.
 
 ## The refusal surface, and how much of it the suite provokes
 
-55 of 61.
+54 of 60.
 
 Every 4xx and 5xx in `httpd.c` is decided at exactly one place. Under
 `-DHTTPD_REFUSALS` each of those places writes its own name to the file named
@@ -733,7 +733,7 @@ anything, and one of the 47 turned out to be a refusal of a request that has
 to be answered: see below.
 
 That matters here for a reason already in this repository's record. Most of
-the 361 assertions are refusals, and a refusal nothing provokes is a refusal
+the 362 assertions are refusals, and a refusal nothing provokes is a refusal
 nobody has checked is a refusal. Two framing bugs have been found in this
 server already, and the 400 for a bare-LF request was written after an
 LF-only request turned out to get no response at all.
@@ -767,7 +767,7 @@ and taking the names out of `httpd.c` prints `ok refusals: [0] of [0]
 refusals in httpd.c were provoked by the suite`, which is `tarx`'s hole in
 this collection: `comm` against a file the extractor never wrote printed
 nothing and three checks passed having compared nothing. With the floor it
-prints `[0] tags in httpd.c, floor is 61`. Both measured.
+prints `[0] tags in httpd.c, floor is 60`. Both measured.
 
 Nine of the fifteen have an assertion now, in this order.
 
@@ -897,11 +897,18 @@ source naming its upgrade path)
 
 - One process, one thread. One CPU's worth of throughput. The upgrade is
   `SO_REUSEPORT` plus `fork()`, which changes no parsing.
-- Multi-range requests are refused with 416. A single range is fully
-  supported in all three forms. `multipart/byteranges` needs a boundary
-  generator, per-part headers and a second body pump. RFC 9110 14.2 would also
-  permit ignoring the `Range` header and answering 200; 416 is the louder
-  answer and it is a deliberate deviation.
+- Multi-range requests are answered with the whole representation: the
+  `Range` header is ignored, as RFC 9110 14.2 permits. A single range is
+  fully supported in all three forms. `multipart/byteranges` needs a
+  boundary generator, per-part headers and a second body pump, and none of
+  that is here. This used to be a 416 described here as a deliberate
+  deviation, which it was not: 15.5.17 gives 416 for a set of ranges of
+  which none is satisfiable, or for an excessive number of small or
+  overlapping ranges, and `bytes=0-1,5-6` on a 14-byte file is neither, so
+  the status code was telling the client something untrue about its
+  request. Ignoring the header is the answer the specification sanctions for
+  a server that will not serve the range, and it is what the malformed and
+  unknown-unit cases already did.
 - The MIME table is hard-coded, fifteen extensions. Not `/etc/mime.types`.
   Nine of those fifteen were all the suite checked, so `htm`, `xml`, `jpg`,
   `jpeg`, `ico` and `wasm` reached no assertion at all: a wrong type on any
